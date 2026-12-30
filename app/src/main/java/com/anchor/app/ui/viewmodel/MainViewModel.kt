@@ -1,0 +1,424 @@
+package com.anchor.app.ui.viewmodel
+
+import android.app.Application
+import android.content.Intent
+import android.net.Uri
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.anchor.app.AnchorApplication
+import com.anchor.app.data.local.*
+import com.anchor.app.data.repository.AnchorRepository
+import com.anchor.app.service.AmbientSound
+import com.anchor.app.service.AmbientSoundPlayer
+import com.anchor.app.service.NotificationScheduler
+import com.anchor.app.service.PanicShakeService
+import com.anchor.app.service.SafeModeOverlayService
+import com.anchor.app.ui.screens.LockoutActivity
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+data class FocusTimerUiState(
+    val isRunning: Boolean = false,
+    val isPaused: Boolean = false,
+    val mode: String = FocusSessionMode.NONE,
+    val remainingSeconds: Int = 25 * 60,
+    val totalSeconds: Int = 25 * 60,
+    val linkedTaskTitle: String? = null,
+    val antiMagerFinishedPrompt: Boolean = false,
+    val groundingSecondsLeft: Int = 0,
+    val ambientSound: AmbientSound = AmbientSound.NONE
+)
+
+class MainViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val app = application as AnchorApplication
+    private val repo: AnchorRepository = app.repository
+    val lockoutManager: LockoutManager = app.lockoutManager
+    val backupManager: BackupManager = app.backupManager
+    private val ambientPlayer = AmbientSoundPlayer()
+
+    val settings: StateFlow<AnchorSettings> = repo.settingsFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AnchorSettings())
+
+    val todayFocus: StateFlow<List<DailyFocusEntity>> = repo.observeTodayFocus()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val allDailyFocus: StateFlow<List<DailyFocusEntity>> = repo.allDailyFocusFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val backlog: StateFlow<List<BacklogEntity>> = repo.backlogFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val habits: StateFlow<List<HabitEntity>> = repo.habitsFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val brainDump: StateFlow<List<BrainDumpEntity>> = repo.brainDumpFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val competitions: StateFlow<List<CompetitionEntity>> = repo.competitionsFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val triggerJournal: StateFlow<List<TriggerJournalEntity>> = repo.triggerJournalFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val timeCapsules: StateFlow<List<TimeCapsuleEntity>> = repo.timeCapsulesFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val memoryVault: StateFlow<List<MemoryVaultEntity>> = repo.memoryVaultFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val totalXp: StateFlow<Int> = repo.totalXpFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+
+    val xpLogs: StateFlow<List<XpLogEntity>> = repo.xpLogsFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val todayEnergy: StateFlow<EnergyCheckInEntity?> = repo.observeTodayEnergy()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    val weeklyCheckpoints: StateFlow<List<WeeklyCheckpointEntity>> = repo.weeklyCheckpointsFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val dzikirLogs: StateFlow<List<DzikirLogEntity>> = repo.dzikirLogsFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private val _focusTimer = MutableStateFlow(FocusTimerUiState())
+    val focusTimer: StateFlow<FocusTimerUiState> = _focusTimer.asStateFlow()
+
+    private val _statusMessage = MutableStateFlow<String?>(null)
+    val statusMessage: StateFlow<String?> = _statusMessage.asStateFlow()
+
+    private var timerJob: Job? = null
+    private var groundingJob: Job? = null
+
+    fun clearStatusMessage() {
+        _statusMessage.value = null
+    }
+
+    fun showMessage(msg: String) {
+        _statusMessage.value = msg
+    }
+
+    // ---- Protection & Dashboard ----
+    fun saveEnergyCheckIn(percent: Int, note: String = "") = viewModelScope.launch {
+        repo.saveEnergyCheckIn(percent, note)
+        _statusMessage.value = "Energy Battery diperbarui ke $percent% (+10 XP)"
+    }
+
+    fun logDzikirSession(source: String = "Manual") = viewModelScope.launch {
+        repo.logDzikirSession(source = source)
+        _statusMessage.value = "Alhamdulillah! 99× dzikir tercatat (+40 XP)"
+    }
+
+    fun triggerSosLockout(durationMinutes: Int? = null, mode: String = LockoutMode.SOS) = viewModelScope.launch {
+        val mins = durationMinutes ?: lockoutManager.getSettings().lockoutDurationMinutes
+        val until = System.currentTimeMillis() + mins * 60_000L
+        lockoutManager.startSosLockout(mins, mode)
+        repo.awardXp("Berani Mengaktifkan SOS", 25)
+        val intent = Intent(app, LockoutActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            putExtra(LockoutActivity.EXTRA_LOCKOUT_UNTIL, until)
+            putExtra(LockoutActivity.EXTRA_LOCKOUT_MODE, mode)
+        }
+        app.startActivity(intent)
+    }
+
+    fun toggleSafeMode(enabled: Boolean) = viewModelScope.launch {
+        lockoutManager.updateSettings { it.copy(safeModeEnabled = enabled) }
+        if (enabled) {
+            SafeModeOverlayService.start(app)
+        } else {
+            SafeModeOverlayService.stop(app)
+        }
+    }
+
+    fun resetStreakWithReflection(trigger: String, reflection: String) = viewModelScope.launch {
+        repo.resetStreakWithJournal(trigger, reflection)
+        _statusMessage.value = "Evaluasi tersimpan di Trigger Journal. Bangkit lagi mulai detik ini."
+    }
+
+    // ---- Trigger Journal / Time Capsule / Memory Vault / Weekly Checkpoint ----
+    fun logTrigger(trigger: String, note: String, isRelapse: Boolean) = viewModelScope.launch {
+        repo.logTrigger(trigger, note, isRelapse)
+        _statusMessage.value = if (isRelapse) "Dicatat di Trigger Journal." else "Urge tercatat (+20 XP)"
+    }
+
+    fun deleteTrigger(item: TriggerJournalEntity) = viewModelScope.launch { repo.deleteTrigger(item) }
+
+    fun addTimeCapsule(title: String, content: String, unlockAtMillis: Long?, unlockStreakDays: Int?) = viewModelScope.launch {
+        repo.addTimeCapsule(title, content, unlockAtMillis, unlockStreakDays)
+        _statusMessage.value = "Time Capsule dikunci (+15 XP)"
+    }
+
+    fun openTimeCapsule(item: TimeCapsuleEntity) = viewModelScope.launch { repo.markCapsuleOpened(item) }
+    fun deleteTimeCapsule(item: TimeCapsuleEntity) = viewModelScope.launch { repo.deleteCapsule(item) }
+
+    fun addMemory(content: String, photoUri: Uri?) = viewModelScope.launch {
+        val localPath = photoUri?.let {
+            LocalMediaStorage.copyUriToInternal(app, it, "memory", "jpg")
+        }
+        repo.addMemory(content, localPath)
+        _statusMessage.value = "Momen baik tersimpan di Memory Vault (+15 XP)"
+    }
+
+    fun deleteMemory(item: MemoryVaultEntity) = viewModelScope.launch {
+        LocalMediaStorage.deleteFileIfExists(item.photoUri)
+        repo.deleteMemory(item)
+    }
+
+    fun saveWeeklyCheckpoint(win: String, hardest: String, plan: String) = viewModelScope.launch {
+        repo.saveWeeklyCheckpoint(win, hardest, plan)
+        _statusMessage.value = "Checkpoint mingguan tersimpan (+50 XP)"
+    }
+
+    // ---- Focus, Run Mode, Anti-Mager, Grounding, Ambient ----
+    fun startFocusSession(
+        durationMinutes: Int,
+        mode: String = FocusSessionMode.FOCUS,
+        taskId: Long? = null,
+        taskTitle: String? = null,
+        competitionId: Long? = null
+    ) {
+        timerJob?.cancel()
+        val totalSec = durationMinutes.coerceAtLeast(1) * 60
+        val endMillis = System.currentTimeMillis() + totalSec * 1000L
+        _focusTimer.value = _focusTimer.value.copy(
+            isRunning = true,
+            isPaused = false,
+            mode = mode,
+            remainingSeconds = totalSec,
+            totalSeconds = totalSec,
+            linkedTaskTitle = taskTitle,
+            antiMagerFinishedPrompt = false
+        )
+        viewModelScope.launch {
+            lockoutManager.setFocusSession(true, endMillis, mode, taskId, competitionId)
+        }
+        runTimerLoop()
+    }
+
+    fun startRunPrepMode() {
+        startFocusSession(
+            durationMinutes = 15,
+            mode = FocusSessionMode.RUN_PREP,
+            taskTitle = "Persiapan Lari / Olahraga"
+        )
+        _statusMessage.value = "Mode Lari aktif 15 menit! Sosmed terkunci, aplikasi olahraga tetap terbuka."
+    }
+
+    fun startAntiMager() {
+        startFocusSession(
+            durationMinutes = 5,
+            mode = FocusSessionMode.ANTI_MAGER,
+            taskTitle = "Rule 5 Menit — Anti-Mager"
+        )
+    }
+
+    fun pauseOrResumeFocus() {
+        val st = _focusTimer.value
+        if (!st.isRunning) return
+        if (st.isPaused) {
+            _focusTimer.value = st.copy(isPaused = false)
+            runTimerLoop()
+        } else {
+            timerJob?.cancel()
+            _focusTimer.value = st.copy(isPaused = true)
+        }
+    }
+
+    fun stopFocusSession() {
+        timerJob?.cancel()
+        _focusTimer.value = _focusTimer.value.copy(
+            isRunning = false,
+            isPaused = false,
+            mode = FocusSessionMode.NONE,
+            antiMagerFinishedPrompt = false
+        )
+        viewModelScope.launch {
+            lockoutManager.setFocusSession(false)
+        }
+    }
+
+    fun dismissAntiMagerPrompt() {
+        _focusTimer.value = _focusTimer.value.copy(antiMagerFinishedPrompt = false)
+    }
+
+    fun startGrounding() {
+        groundingJob?.cancel()
+        if (_focusTimer.value.isRunning && !_focusTimer.value.isPaused) {
+            timerJob?.cancel()
+            _focusTimer.value = _focusTimer.value.copy(isPaused = true)
+        }
+        _focusTimer.value = _focusTimer.value.copy(groundingSecondsLeft = 30)
+        groundingJob = viewModelScope.launch {
+            for (s in 29 downTo 0) {
+                delay(1000L)
+                _focusTimer.value = _focusTimer.value.copy(groundingSecondsLeft = s)
+            }
+        }
+    }
+
+    fun stopGrounding() {
+        groundingJob?.cancel()
+        _focusTimer.value = _focusTimer.value.copy(groundingSecondsLeft = 0)
+    }
+
+    fun setAmbientSound(sound: AmbientSound) {
+        ambientPlayer.play(sound)
+        _focusTimer.value = _focusTimer.value.copy(ambientSound = sound)
+    }
+
+    private fun runTimerLoop() {
+        timerJob?.cancel()
+        timerJob = viewModelScope.launch {
+            while (_focusTimer.value.isRunning && !_focusTimer.value.isPaused && _focusTimer.value.remainingSeconds > 0) {
+                delay(1000L)
+                val next = _focusTimer.value.remainingSeconds - 1
+                _focusTimer.value = _focusTimer.value.copy(remainingSeconds = next)
+            }
+            if (_focusTimer.value.remainingSeconds <= 0 && _focusTimer.value.isRunning) {
+                val finishedMode = _focusTimer.value.mode
+                lockoutManager.setFocusSession(false)
+                if (finishedMode == FocusSessionMode.ANTI_MAGER) {
+                    repo.awardXp("Anti-Mager 5 Menit Berhasil", 15)
+                    _focusTimer.value = _focusTimer.value.copy(
+                        isRunning = false,
+                        isPaused = false,
+                        antiMagerFinishedPrompt = true
+                    )
+                } else {
+                    repo.awardXp("Sesi Fokus Selesai", 35)
+                    _statusMessage.value = "Sesi selesai! Kerja bagus (+35 XP)"
+                    _focusTimer.value = _focusTimer.value.copy(
+                        isRunning = false,
+                        isPaused = false,
+                        mode = FocusSessionMode.NONE
+                    )
+                }
+            }
+        }
+    }
+
+    // ---- Top 3, Backlog, Brain Dump, Habits ----
+    fun addDailyFocus(
+        title: String,
+        estimatedMinutes: Int,
+        startTime: String?,
+        endTime: String?,
+        linkedCompetitionId: Long?
+    ) = viewModelScope.launch {
+        val id = repo.addDailyFocus(title, estimatedMinutes, startTime, endTime, linkedCompetitionId)
+        if (id < 0L) {
+            _statusMessage.value = "Maksimal 3 tugas prioritas hari ini."
+        } else if (!startTime.isNullOrBlank()) {
+            NotificationScheduler.scheduleTimeBlockReminder(app, id, title, startTime)
+        }
+    }
+
+    fun toggleDailyFocus(item: DailyFocusEntity) = viewModelScope.launch { repo.toggleDailyFocus(item) }
+    fun deleteDailyFocus(item: DailyFocusEntity) = viewModelScope.launch { repo.deleteDailyFocus(item) }
+
+    fun addBacklog(title: String, note: String, minutes: Int) = viewModelScope.launch {
+        repo.addBacklog(title, note, minutes)
+    }
+
+    fun toggleBacklog(item: BacklogEntity) = viewModelScope.launch { repo.toggleBacklog(item) }
+    fun deleteBacklog(item: BacklogEntity) = viewModelScope.launch { repo.deleteBacklog(item) }
+
+    fun addBrainDump(content: String) = viewModelScope.launch { repo.addBrainDump(content) }
+    fun deleteBrainDump(item: BrainDumpEntity) = viewModelScope.launch { repo.deleteBrainDump(item) }
+
+    fun addHabit(title: String, reminderTime: String?) = viewModelScope.launch {
+        if (habits.value.size >= 7) {
+            _statusMessage.value = "Maksimal 7 kebiasaan harian agar tetap fokus & ringan."
+            return@launch
+        }
+        repo.addHabit(title, reminderTime)
+    }
+
+    fun toggleHabitToday(item: HabitEntity) = viewModelScope.launch { repo.toggleHabitToday(item) }
+
+    fun useHabitRestDay(item: HabitEntity) = viewModelScope.launch {
+        val max = settings.value.maxHabitRestDaysPerWeek
+        val ok = repo.useHabitRestDay(item, max)
+        _statusMessage.value = if (ok) {
+            "Rest Day dipakai untuk \"${item.title}\". Istirahat yang baik!"
+        } else {
+            "Kuota Rest Day minggu ini habis atau sudah ditandai hari ini."
+        }
+    }
+
+    fun deleteHabit(item: HabitEntity) = viewModelScope.launch { repo.deleteHabit(item) }
+
+    // ---- Competitions ----
+    fun saveCompetition(comp: CompetitionEntity) = viewModelScope.launch {
+        val id = repo.saveCompetition(comp)
+        val saved = if (comp.id == 0L) comp.copy(id = id) else comp
+        NotificationScheduler.scheduleCompetitionReminders(app, saved)
+        _statusMessage.value = "Data lomba tersimpan."
+    }
+
+    fun deleteCompetition(comp: CompetitionEntity) = viewModelScope.launch { repo.deleteCompetition(comp) }
+
+    // ---- Settings & Media ----
+    fun updateSettings(transform: (AnchorSettings) -> AnchorSettings) = viewModelScope.launch {
+        lockoutManager.updateSettings(transform)
+    }
+
+    fun setLovedOnePhoto(uri: Uri) = viewModelScope.launch {
+        val path = LocalMediaStorage.copyUriToInternal(app, uri, "loved_one", "jpg")
+        if (path != null) {
+            val old = settings.value.lovedOnePhotoPath
+            LocalMediaStorage.deleteFileIfExists(old)
+            lockoutManager.updateSettings { it.copy(lovedOnePhotoPath = path) }
+            _statusMessage.value = "Foto tersimpan lokal."
+        }
+    }
+
+    fun setVoiceNoteFromUri(uri: Uri) = viewModelScope.launch {
+        val path = LocalMediaStorage.copyUriToInternal(app, uri, "voice_note", "m4a")
+        if (path != null) {
+            val old = settings.value.voiceNotePath
+            LocalMediaStorage.deleteFileIfExists(old)
+            lockoutManager.updateSettings { it.copy(voiceNotePath = path) }
+            _statusMessage.value = "Voice note tersimpan lokal."
+        }
+    }
+
+    fun setVoiceNotePath(path: String) = viewModelScope.launch {
+        val old = settings.value.voiceNotePath
+        if (old != path) LocalMediaStorage.deleteFileIfExists(old)
+        lockoutManager.updateSettings { it.copy(voiceNotePath = path) }
+        _statusMessage.value = "Rekaman voice note tersimpan."
+    }
+
+    fun setPanicShakeEnabled(enabled: Boolean) = viewModelScope.launch {
+        lockoutManager.updateSettings { it.copy(panicShakeEnabled = enabled) }
+        if (enabled) PanicShakeService.start(app) else PanicShakeService.stop(app)
+    }
+
+    fun exportBackup(uri: Uri) = viewModelScope.launch {
+        backupManager.exportToUri(uri)
+            .onSuccess { bytes -> _statusMessage.value = "Backup JSON berhasil disimpan ($bytes bytes)." }
+            .onFailure { _statusMessage.value = "Gagal export: ${it.message}" }
+    }
+
+    fun importBackup(uri: Uri) = viewModelScope.launch {
+        backupManager.importFromUri(uri)
+            .onSuccess { msg -> _statusMessage.value = msg }
+            .onFailure { _statusMessage.value = "Gagal import: ${it.message}" }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        ambientPlayer.stop()
+        timerJob?.cancel()
+        groundingJob?.cancel()
+    }
+}

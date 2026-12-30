@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="anchor_bg">#FFF4F7F6</color>
+    <color name="anchor_surface">#FFFFFFFF</color>
+    <color name="anchor_surface_elevated">#FFEBF1F0</color>
+    <color name="anchor_primary">#FF2A8C7A</color>
+    <color name="anchor_danger">#FFC94A4A</color>
+    <color name="anchor_text_primary">#FF172226</color>
+    <color name="anchor_text_secondary">#FF52626A</color>
+</resources>

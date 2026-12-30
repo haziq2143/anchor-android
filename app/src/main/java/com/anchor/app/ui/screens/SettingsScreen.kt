@@ -1,0 +1,641 @@
+package com.anchor.app.ui.screens
+
+import android.Manifest
+import android.app.admin.DevicePolicyManager
+import android.content.ComponentName
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import com.anchor.app.data.local.AnchorSettings
+import com.anchor.app.service.AnchorDeviceAdminReceiver
+import com.anchor.app.service.UsageStatsHelper
+import com.anchor.app.service.VoiceNoteManager
+import com.anchor.app.ui.components.AnchorCard
+import com.anchor.app.ui.components.AppPickerDialog
+import com.anchor.app.ui.components.SectionHeader
+import com.anchor.app.ui.components.StaggeredReveal
+import com.anchor.app.ui.components.TimePickerField
+import com.anchor.app.ui.theme.AnchorColors
+import java.io.File
+
+@Composable
+fun SettingsScreen(
+    settings: AnchorSettings,
+    onUpdateSettings: ((AnchorSettings) -> AnchorSettings) -> Unit,
+    onPickPhoto: (Uri) -> Unit,
+    onPickVoice: (Uri) -> Unit,
+    onSetVoicePath: (String) -> Unit,
+    onTogglePanicShake: (Boolean) -> Unit,
+    onExportBackup: (Uri) -> Unit,
+    onImportBackup: (Uri) -> Unit
+) {
+    val context = LocalContext.current
+    val voiceManager = remember { VoiceNoteManager(context) }
+    DisposableEffect(Unit) { onDispose { voiceManager.release() } }
+
+    var isRecording by remember { mutableStateOf(false) }
+    var isPlaying by remember { mutableStateOf(false) }
+
+    var nameInput by remember(settings.userName) { mutableStateOf(settings.userName) }
+    var hoursInput by remember(settings.estimatedHoursSavedPerDay) { mutableStateOf(settings.estimatedHoursSavedPerDay.toString()) }
+    var moneyInput by remember(settings.estimatedMoneySavedPerDay) { mutableStateOf(settings.estimatedMoneySavedPerDay.toString()) }
+    var partnerName by remember(settings.accountabilityName) { mutableStateOf(settings.accountabilityName) }
+    var partnerPhone by remember(settings.accountabilityPhone) { mutableStateOf(settings.accountabilityPhone) }
+    var newQuote by remember { mutableStateOf("") }
+    var newKeyword by remember { mutableStateOf("") }
+    var newPlayStoreKeyword by remember { mutableStateOf("") }
+    var pinDraft by remember(settings.appLockPin) { mutableStateOf(settings.appLockPin) }
+    var budgetAppPkg by remember { mutableStateOf("") }
+    var budgetMinutes by remember { mutableStateOf("20") }
+
+    var activePicker by remember { mutableStateOf<String?>(null) }
+
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) onPickPhoto(uri)
+    }
+    val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) onPickVoice(uri)
+    }
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) onExportBackup(uri)
+    }
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) onImportBackup(uri)
+    }
+    val micPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) {
+            voiceManager.startRecording()
+            isRecording = true
+        }
+    }
+    val runtimePermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+
+    val scroll = rememberScrollState()
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(scroll)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Column {
+            Text("Settings & Proteksi", style = MaterialTheme.typography.headlineLarge)
+            Text("Atur pengaman, whitelist, & media pengingat", style = MaterialTheme.typography.labelMedium)
+        }
+
+        // Personal Profile & Recovery
+        StaggeredReveal(index = 0) {
+        AnchorCard {
+            Text("Profil & Estimasi Recovery", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(value = nameInput, onValueChange = { nameInput = it }, label = { Text("Nama sapaan") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = hoursInput,
+                    onValueChange = { hoursInput = it },
+                    label = { Text("Jam/hari") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.weight(1f)
+                )
+                OutlinedTextField(
+                    value = moneyInput,
+                    onValueChange = { moneyInput = it.filter(Char::isDigit) },
+                    label = { Text("Uang/hari (Rp)") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            Button(
+                onClick = {
+                    onUpdateSettings {
+                        it.copy(
+                            userName = nameInput.trim().ifBlank { "Kawan" },
+                            estimatedHoursSavedPerDay = hoursInput.toDoubleOrNull() ?: 1.5,
+                            estimatedMoneySavedPerDay = moneyInput.toLongOrNull() ?: 0L
+                        )
+                    }
+                },
+                modifier = Modifier.align(Alignment.End)
+            ) { Text("Simpan Profil") }
+        }
+        }
+
+        // SOS Media & Self-Notes
+        StaggeredReveal(index = 1) {
+        AnchorCard {
+            Text("Media Pengingat SOS Lockout", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { photoPicker.launch("image/*") }, modifier = Modifier.weight(1f)) {
+                    Text(if (settings.lovedOnePhotoPath != null) "Ganti Foto ✓" else "Pilih Foto")
+                }
+                OutlinedButton(onClick = { audioPicker.launch("audio/*") }, modifier = Modifier.weight(1f)) {
+                    Text("Pilih Audio")
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilledTonalButton(
+                    onClick = {
+                        if (isRecording) {
+                            val saved = voiceManager.stopRecording()
+                            isRecording = false
+                            if (saved != null) onSetVoicePath(saved)
+                        } else {
+                            if (UsageStatsHelper.hasPermission(context, Manifest.permission.RECORD_AUDIO)) {
+                                voiceManager.startRecording()
+                                isRecording = true
+                            } else {
+                                micPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                            }
+                        }
+                    },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(if (isRecording) Icons.Default.Stop else Icons.Default.Mic, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(if (isRecording) "Stop Rekam" else "Rekam (maks 20d)")
+                }
+                if (!settings.voiceNotePath.isNullOrBlank() && File(settings.voiceNotePath).exists()) {
+                    OutlinedButton(
+                        onClick = {
+                            if (isPlaying) {
+                                voiceManager.stopPlaying(); isPlaying = false
+                            } else {
+                                isPlaying = true
+                                voiceManager.play(settings.voiceNotePath) { isPlaying = false }
+                            }
+                        }
+                    ) {
+                        Icon(if (isPlaying) Icons.Default.Stop else Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(if (isPlaying) "Stop" else "Putar")
+                    }
+                }
+            }
+
+            HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp), color = AnchorColors.Border)
+            Text("Daftar Kata-Kata Janji (Acak di SOS)", style = MaterialTheme.typography.labelLarge)
+            Spacer(Modifier.height(6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedTextField(
+                    value = newQuote,
+                    onValueChange = { newQuote = it },
+                    placeholder = { Text("Tambah kalimat pengingat...") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(onClick = {
+                    if (newQuote.isNotBlank()) {
+                        onUpdateSettings { it.copy(selfNotes = it.selfNotes + newQuote.trim()) }
+                        newQuote = ""
+                    }
+                }) { Icon(Icons.Default.Add, contentDescription = "Tambah", tint = AnchorColors.Primary) }
+            }
+            settings.selfNotes.forEachIndexed { idx, q ->
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("• $q", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                    if (settings.selfNotes.size > 1) {
+                        IconButton(onClick = {
+                            onUpdateSettings { it.copy(selfNotes = it.selfNotes.filterIndexed { i, _ -> i != idx }) }
+                        }, modifier = Modifier.size(28.dp)) {
+                            Icon(Icons.Default.Delete, contentDescription = "Hapus", modifier = Modifier.size(16.dp), tint = AnchorColors.TextMuted)
+                        }
+                    }
+                }
+            }
+        }
+        }
+
+        // Lockout Duration, Panic Shake & Mini-Quest
+        StaggeredReveal(index = 2) {
+        AnchorCard {
+            Text("Kontrol SOS & Sensor", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(8.dp))
+            Text("Durasi SOS Lockout default:", style = MaterialTheme.typography.labelMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(5, 10, 15, 30).forEach { m ->
+                    FilterChip(
+                        selected = settings.lockoutDurationMinutes == m,
+                        onClick = { onUpdateSettings { it.copy(lockoutDurationMinutes = m) } },
+                        label = { Text("${m}m") }
+                    )
+                }
+            }
+            SwitchRow("Panic Shake (Goyang kuat 3x → SOS)", settings.panicShakeEnabled) {
+                onTogglePanicShake(it)
+            }
+            SwitchRow("Mini-Quest 50 Langkah (buka lebih awal)", settings.miniQuestStepsEnabled) { enabled ->
+                onUpdateSettings { it.copy(miniQuestStepsEnabled = enabled) }
+            }
+            SwitchRow("Proteksi Uninstall / App Info Anchor 24 Jam", settings.alwaysProtectAppInfo) { enabled ->
+                onUpdateSettings { it.copy(alwaysProtectAppInfo = enabled) }
+            }
+            SwitchRow("Anti-Spam Cooldown Dzikir (400ms/ketuk)", settings.dzikirCooldownEnabled) { enabled ->
+                onUpdateSettings { it.copy(dzikirCooldownEnabled = enabled) }
+            }
+            SwitchRow("Suara Tasbih & Chime Dzikir Offline", settings.dzikirSoundEnabled) { enabled ->
+                onUpdateSettings { it.copy(dzikirSoundEnabled = enabled) }
+            }
+            SwitchRow("Putar Otomatis Voice Note saat Lockout", settings.autoPlayVoiceNote) { enabled ->
+                onUpdateSettings { it.copy(autoPlayVoiceNote = enabled) }
+            }
+            SwitchRow("Blokir Mode Incognito / Tab Samaran", settings.blockIncognito) { enabled ->
+                onUpdateSettings { it.copy(blockIncognito = enabled) }
+            }
+        }
+        }
+
+        // Whitelists & Trigger Apps
+        AnchorCard {
+            Text("Whitelist & Aplikasi Pemicu", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { activePicker = "sos" }, modifier = Modifier.weight(1f)) {
+                    Text("SOS (${settings.sosWhitelist.size})", maxLines = 1)
+                }
+                OutlinedButton(onClick = { activePicker = "focus" }, modifier = Modifier.weight(1f)) {
+                    Text("Focus (${settings.focusWhitelist.size})", maxLines = 1)
+                }
+                OutlinedButton(onClick = { activePicker = "run" }, modifier = Modifier.weight(1f)) {
+                    Text("Lari (${settings.runWhitelist.size})", maxLines = 1)
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            FilledTonalButton(onClick = { activePicker = "trigger" }, modifier = Modifier.fillMaxWidth()) {
+                Text("Aplikasi Pemicu / Friction (${settings.triggerApps.size})")
+            }
+            Spacer(Modifier.height(6.dp))
+            SwitchRow("Layar Jeda (Friction) Aplikasi Pemicu", settings.frictionEnabled) { enabled ->
+                onUpdateSettings { it.copy(frictionEnabled = enabled) }
+            }
+            if (settings.frictionEnabled) {
+                Text("Durasi jeda tunggu:", style = MaterialTheme.typography.labelSmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(5, 10, 15, 30).forEach { s ->
+                        FilterChip(
+                            selected = settings.frictionDelaySeconds == s,
+                            onClick = { onUpdateSettings { it.copy(frictionDelaySeconds = s) } },
+                            label = { Text("${s}d") }
+                        )
+                    }
+                }
+                Text("Durasi izin buka setelah jeda:", style = MaterialTheme.typography.labelSmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(5, 15, 30, 60).forEach { m ->
+                        FilterChip(
+                            selected = settings.frictionPassMinutes == m,
+                            onClick = { onUpdateSettings { it.copy(frictionPassMinutes = m) } },
+                            label = { Text("${m}m") }
+                        )
+                    }
+                }
+            }
+            Text(
+                "Tip: Kalau cuma mau matikan untuk IG saja, ketuk \"Aplikasi Pemicu\" di atas lalu hilangkan centang Instagram.",
+                style = MaterialTheme.typography.labelSmall
+            )
+
+            HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = AnchorColors.Border)
+            Text("Screen Time Budget Harian (menit/hari)", style = MaterialTheme.typography.labelLarge)
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = budgetAppPkg,
+                    onValueChange = { budgetAppPkg = it },
+                    placeholder = { Text("Package (mis. com.instagram.android)") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f)
+                )
+                OutlinedTextField(
+                    value = budgetMinutes,
+                    onValueChange = { budgetMinutes = it.filter(Char::isDigit) },
+                    label = { Text("Mnt") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.width(68.dp)
+                )
+                IconButton(onClick = {
+                    val mins = budgetMinutes.toIntOrNull() ?: return@IconButton
+                    if (budgetAppPkg.isNotBlank() && mins > 0) {
+                        onUpdateSettings {
+                            it.copy(
+                                triggerApps = it.triggerApps + budgetAppPkg.trim(),
+                                appDailyBudgets = it.appDailyBudgets + (budgetAppPkg.trim() to mins)
+                            )
+                        }
+                        budgetAppPkg = ""
+                    }
+                }) { Icon(Icons.Default.Add, contentDescription = "Tambah", tint = AnchorColors.Primary) }
+            }
+            settings.appDailyBudgets.forEach { (pkg, mins) ->
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("$pkg → maks $mins mnt/hari", style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f))
+                    IconButton(onClick = {
+                        onUpdateSettings { it.copy(appDailyBudgets = it.appDailyBudgets - pkg) }
+                    }, modifier = Modifier.size(26.dp)) {
+                        Icon(Icons.Default.Delete, contentDescription = "Hapus", modifier = Modifier.size(15.dp), tint = AnchorColors.TextMuted)
+                    }
+                }
+            }
+        }
+
+        // URL Blocked Keywords & Night Guard
+        AnchorCard {
+            Text("Blokir Kata Kunci URL & Night Guard", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedTextField(
+                    value = newKeyword,
+                    onValueChange = { newKeyword = it },
+                    placeholder = { Text("Tambah domain/kata kunci...") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(onClick = {
+                    if (newKeyword.isNotBlank()) {
+                        onUpdateSettings { it.copy(blockedKeywords = (it.blockedKeywords + newKeyword.trim().lowercase()).distinct()) }
+                        newKeyword = ""
+                    }
+                }) { Icon(Icons.Default.Add, contentDescription = "Tambah", tint = AnchorColors.Primary) }
+            }
+            Text("Aktif: ${settings.blockedKeywords.joinToString(", ")}", style = MaterialTheme.typography.labelSmall)
+
+            HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = AnchorColors.Border)
+            Text("Blokir Pencarian & Install Play Store", style = MaterialTheme.typography.labelLarge)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "Saat kata kunci ini diketik/dibuka di Play Store, otomatis langsung masuk ke Dzikir & SOS Lockout.",
+                style = MaterialTheme.typography.labelSmall
+            )
+            Spacer(Modifier.height(6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedTextField(
+                    value = newPlayStoreKeyword,
+                    onValueChange = { newPlayStoreKeyword = it },
+                    placeholder = { Text("Misal: michat, bigo, ometv...") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(onClick = {
+                    if (newPlayStoreKeyword.isNotBlank()) {
+                        onUpdateSettings {
+                            it.copy(
+                                blockedPlayStoreKeywords = (it.blockedPlayStoreKeywords + newPlayStoreKeyword.trim().lowercase()).distinct()
+                            )
+                        }
+                        newPlayStoreKeyword = ""
+                    }
+                }) { Icon(Icons.Default.Add, contentDescription = "Tambah", tint = AnchorColors.Primary) }
+            }
+            settings.blockedPlayStoreKeywords.forEach { kw ->
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("• $kw", style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f))
+                    IconButton(
+                        onClick = {
+                            onUpdateSettings {
+                                it.copy(blockedPlayStoreKeywords = it.blockedPlayStoreKeywords - kw)
+                            }
+                        },
+                        modifier = Modifier.size(24.dp)
+                    ) {
+                        Icon(Icons.Default.Delete, contentDescription = "Hapus", modifier = Modifier.size(14.dp), tint = AnchorColors.TextMuted)
+                    }
+                }
+            }
+
+            HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = AnchorColors.Border)
+            val startStr = "${settings.nightGuardStartHour.toString().padStart(2, '0')}:${settings.nightGuardStartMinute.toString().padStart(2, '0')}"
+            val endStr = "${settings.nightGuardEndHour.toString().padStart(2, '0')}:${settings.nightGuardEndMinute.toString().padStart(2, '0')}"
+            SwitchRow("Night Guard (Jam Rawan $startStr–$endStr)", settings.nightGuardEnabled) { enabled ->
+                onUpdateSettings { it.copy(nightGuardEnabled = enabled) }
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TimePickerField(
+                    label = "Mulai",
+                    timeHHmm = startStr,
+                    onTimeSelected = { hhmm ->
+                        val p = hhmm.split(":")
+                        val h = p.getOrNull(0)?.toIntOrNull() ?: return@TimePickerField
+                        val m = p.getOrNull(1)?.toIntOrNull() ?: return@TimePickerField
+                        onUpdateSettings { it.copy(nightGuardStartHour = h, nightGuardStartMinute = m) }
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+                TimePickerField(
+                    label = "Selesai",
+                    timeHHmm = endStr,
+                    onTimeSelected = { hhmm ->
+                        val p = hhmm.split(":")
+                        val h = p.getOrNull(0)?.toIntOrNull() ?: return@TimePickerField
+                        val m = p.getOrNull(1)?.toIntOrNull() ?: return@TimePickerField
+                        onUpdateSettings { it.copy(nightGuardEndHour = h, nightGuardEndMinute = m) }
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            SwitchRow("Otomatis Whitelist-Only saat Night Guard", settings.nightGuardWhitelistOnly) { enabled ->
+                onUpdateSettings { it.copy(nightGuardWhitelistOnly = enabled) }
+            }
+        }
+
+        // Accountability Partner & App Lock
+        AnchorCard {
+            Text("Accountability Partner & App Lock", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(value = partnerName, onValueChange = { partnerName = it }, label = { Text("Nama Partner") }, singleLine = true, modifier = Modifier.weight(1f))
+                OutlinedTextField(value = partnerPhone, onValueChange = { partnerPhone = it }, label = { Text("No. WA (628...)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), modifier = Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(6.dp))
+            TextButton(onClick = {
+                onUpdateSettings { it.copy(accountabilityName = partnerName.trim(), accountabilityPhone = partnerPhone.trim()) }
+            }) { Text("Simpan Partner", color = AnchorColors.Primary) }
+
+            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = AnchorColors.Border)
+            SwitchRow("Kunci Aplikasi Anchor (PIN / Biometrik)", settings.appLockEnabled) { enabled ->
+                onUpdateSettings { it.copy(appLockEnabled = enabled) }
+            }
+            SwitchRow("Gunakan Sidik Jari (BiometricPrompt)", settings.biometricEnabled) { enabled ->
+                onUpdateSettings { it.copy(biometricEnabled = enabled) }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = pinDraft,
+                    onValueChange = { if (it.length <= 4 && it.all(Char::isDigit)) pinDraft = it },
+                    label = { Text("PIN 4 Digit") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    singleLine = true,
+                    modifier = Modifier.width(150.dp)
+                )
+                FilledTonalButton(
+                    onClick = { onUpdateSettings { it.copy(appLockPin = pinDraft, appLockEnabled = true) } },
+                    enabled = pinDraft.length == 4
+                ) { Text("Setel PIN") }
+            }
+        }
+
+        // Permissions Dashboard
+        AnchorCard {
+            Text("Status Izin Sistem", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(8.dp))
+            PermissionRow("Accessibility Service", UsageStatsHelper.isAccessibilityEnabled(context)) {
+                context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            }
+            PermissionRow("Overlay (Safe Mode)", UsageStatsHelper.hasOverlayPermission(context)) {
+                context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")))
+            }
+            PermissionRow("Usage Stats (Budget)", UsageStatsHelper.hasUsageStatsPermission(context)) {
+                context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+            }
+            PermissionRow("Device Admin (Anti-Bypass)", UsageStatsHelper.isDeviceAdminActive(context)) {
+                val intent = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
+                    putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, ComponentName(context, AnchorDeviceAdminReceiver::class.java))
+                    putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, "Aktifkan agar Anchor lebih sulit dihapus secara impulsif.")
+                }
+                runCatching { context.startActivity(intent) }
+            }
+            PermissionRow("Abaikan Optimasi Baterai (Anti-Killed)", UsageStatsHelper.isIgnoringBatteryOptimizations(context)) {
+                val intent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                runCatching { context.startActivity(intent) }
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                PermissionRow("Activity Recognition (50 Langkah)", UsageStatsHelper.hasPermission(context, Manifest.permission.ACTIVITY_RECOGNITION)) {
+                    runtimePermLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION)
+                }
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                PermissionRow("Notifikasi", UsageStatsHelper.hasPermission(context, Manifest.permission.POST_NOTIFICATIONS)) {
+                    runtimePermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+            }
+        }
+
+        // Private DNS Guide + Backup & Restore JSON
+        AnchorCard {
+            Text("Panduan Private DNS (Proteksi Level Jaringan)", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "Buka Settings Android → Jaringan & Internet → Private DNS → pilih Hostname penyedia Private DNS, lalu masukkan:\nfamily.cloudflare-dns.com",
+                style = MaterialTheme.typography.bodyMedium
+            )
+            HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp), color = AnchorColors.Border)
+            Text("Backup & Restore Lokal (JSON)", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilledTonalButton(
+                    onClick = { exportLauncher.launch("anchor_backup.json") },
+                    modifier = Modifier.weight(1f)
+                ) { Text("Export JSON") }
+                OutlinedButton(
+                    onClick = { importLauncher.launch(arrayOf("application/json", "*/*")) },
+                    modifier = Modifier.weight(1f)
+                ) { Text("Import JSON") }
+            }
+        }
+
+        Spacer(Modifier.height(14.dp))
+    }
+
+    when (activePicker) {
+        "sos" -> AppPickerDialog(
+            title = "Whitelist SOS Lockout",
+            selectedPackages = settings.sosWhitelist,
+            onDismiss = { activePicker = null },
+            onSave = { set -> onUpdateSettings { it.copy(sosWhitelist = set) }; activePicker = null }
+        )
+        "focus" -> AppPickerDialog(
+            title = "Whitelist Mode Fokus",
+            selectedPackages = settings.focusWhitelist,
+            onDismiss = { activePicker = null },
+            onSave = { set -> onUpdateSettings { it.copy(focusWhitelist = set) }; activePicker = null }
+        )
+        "run" -> AppPickerDialog(
+            title = "Whitelist Mode Lari / Olahraga",
+            selectedPackages = settings.runWhitelist,
+            onDismiss = { activePicker = null },
+            onSave = { set -> onUpdateSettings { it.copy(runWhitelist = set) }; activePicker = null }
+        )
+        "trigger" -> AppPickerDialog(
+            title = "Aplikasi Pemicu (Friction Screen)",
+            selectedPackages = settings.triggerApps,
+            onDismiss = { activePicker = null },
+            onSave = { set -> onUpdateSettings { it.copy(triggerApps = set) }; activePicker = null }
+        )
+    }
+}
+
+@Composable
+private fun SwitchRow(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = AnchorColors.TextPrimary, modifier = Modifier.weight(1f))
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = AnchorColors.Surface,
+                checkedTrackColor = AnchorColors.Primary,
+                uncheckedThumbColor = AnchorColors.Surface,
+                uncheckedTrackColor = AnchorColors.Border
+            )
+        )
+    }
+}
+
+@Composable
+private fun PermissionRow(label: String, granted: Boolean, onOpen: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
+            Icon(
+                if (granted) Icons.Default.CheckCircle else Icons.Default.ErrorOutline,
+                contentDescription = null,
+                tint = if (granted) AnchorColors.Primary else AnchorColors.Warm,
+                modifier = Modifier.size(18.dp)
+            )
+            Text(label, style = MaterialTheme.typography.bodyMedium, color = AnchorColors.TextPrimary)
+        }
+        TextButton(onClick = onOpen) {
+            Text(if (granted) "Aktif" else "Atur", fontWeight = FontWeight.SemiBold, color = if (granted) AnchorColors.Primary else AnchorColors.Warm)
+        }
+    }
+}

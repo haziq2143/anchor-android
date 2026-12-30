@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Anchor</string>
+    <string name="accessibility_service_label">Anchor Guard Service</string>
+    <string name="accessibility_service_description">Layanan penjaga lokal Anchor untuk mengunci aplikasi saat SOS Lockout, memblokir kata kunci/URL pemicu secara lokal, menampilkan layar jeda (Friction Screen), mengawal mode fokus/lari, dan melindungi jam rawan (Night Guard). Semua pemrosesan dilakukan 100% di perangkat.</string>
+    <string name="device_admin_label">Anchor Anti-Bypass Admin</string>
+    <string name="device_admin_description">Membantu mencegah penghapusan atau penonaktifan aplikasi Anchor secara impulsif saat masa pemulihan dan jam rawan.</string>
+    <string name="widget_name">Anchor Streak &amp; SOS</string>
+    <string name="widget_description">Menampilkan Clean Streak hari ini dan tombol pintas SOS Hard Lock.</string>
+</resources>

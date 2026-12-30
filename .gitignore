@@ -1,0 +1,27 @@
+# Gradle / Build outputs
+.gradle/
+build/
+app/build/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Android Studio / IntelliJ
+.idea/
+*.iml
+*.ipr
+*.iws
+
+# Local configuration & secrets (DO NOT COMMIT!)
+local.properties
+*.jks
+*.keystore
+keystore.properties
+
+# Generated APKs / Bundles (upload via GitHub Releases instead)
+*.apk
+*.aab
+
+# OS files
+.DS_Store
+Thumbs.db

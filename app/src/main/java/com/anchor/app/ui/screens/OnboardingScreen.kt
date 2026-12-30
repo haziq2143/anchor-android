@@ -275,9 +275,10 @@ fun OnboardingScreen(
                 if (step > 0) {
                     OutlinedButton(
                         onClick = { step -= 1 },
-                        modifier = Modifier.weight(0.4f).height(52.dp),
+                        modifier = Modifier.weight(0.55f).height(52.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp),
                         shape = RoundedCornerShape(50)
-                    ) { Text("Kembali") }
+                    ) { Text("Kembali", maxLines = 1, softWrap = false) }
                 }
                 Button(
                     onClick = {

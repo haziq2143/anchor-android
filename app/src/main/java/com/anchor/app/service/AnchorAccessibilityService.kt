@@ -322,7 +322,8 @@ class AnchorAccessibilityService : AccessibilityService() {
         }
 
         // 3b. Auto-Trigger Play Store & OEM App Store Blocked App / Search Blocker (checks BOTH lists!)
-        // Smart check: ignore passive recent search history items when the user simply taps an empty search bar.
+        // Surgical check: ignores passive empty search-history dropdown while catching typing,
+        // search results (even if top bar says "Search apps"), app listings, and active downloads.
         if (pkg in appStorePackages && now - lastAutoBlockMillis > 3_000L) {
             val allBlockedTerms = (settings.blockedPlayStoreKeywords + settings.blockedKeywords)
                 .map { it.trim().lowercase() }
@@ -335,7 +336,7 @@ class AnchorAccessibilityService : AccessibilityService() {
                 } else ""
                 val typedCombined = "$eventText $editableText".trim()
 
-                // 1) Check what the user is actively typing/searching in the search bar
+                // 1) Block immediately if the user is actively typing a forbidden word in the search bar
                 val matchedTyped = if (typedCombined.isNotBlank()) {
                     matchKeywordList(typedCombined, allBlockedTerms)
                 } else null
@@ -350,30 +351,35 @@ class AnchorAccessibilityService : AccessibilityService() {
                     return
                 }
 
-                // 2) Only scan full visible screen when actually on an app detail / download / result page
-                // (not on the passive search history dropdown with an empty search input).
+                // 2) Detect a real app-listing, search-results, or download screen by checking
+                // for actual Play Store action button nodes (Install/Instal/Cancel/Batal/Uninstall)
+                // or listing metadata — NOT fooled by "Search apps" still sitting in the toolbar.
+                val hasStoreActionButton = hasExactNodeLabel(
+                    rootInActiveWindow,
+                    setOf(
+                        "install", "instal", "download", "unduh",
+                        "cancel", "batal", "batalkan", "uninstall", "uninstal",
+                        "pending", "menunggu", "play", "update"
+                    ),
+                    maxDepth = 16
+                )
                 val visibleText = collectVisibleText(rootInActiveWindow, depth = 0, maxDepth = 16).lowercase()
-                val isAppListingOrInstall = visibleText.contains("about this app") ||
+                val isAppListing = hasStoreActionButton ||
+                    visibleText.contains("about this app") ||
                     visibleText.contains("tentang aplikasi ini") ||
-                    visibleText.contains("uninstall") ||
-                    visibleText.contains("uninstal") ||
-                    visibleText.contains("rate this app") ||
-                    visibleText.contains("beri rating") ||
+                    visibleText.contains("ratings and reviews") ||
+                    visibleText.contains("rating dan ulasan") ||
                     visibleText.contains("data safety") ||
-                    visibleText.contains("keamanan data") ||
-                    visibleText.contains("cancel") ||
-                    visibleText.contains("batalkan") ||
-                    (visibleText.contains("install") && !visibleText.contains("search apps") && !visibleText.contains("telusuri aplikasi")) ||
-                    (visibleText.contains("instal") && !visibleText.contains("telusuri aplikasi") && !visibleText.contains("search apps"))
+                    visibleText.contains("keamanan data")
 
-                if (isAppListingOrInstall) {
+                if (isAppListing) {
                     val matchedPage = matchKeywordList(visibleText, allBlockedTerms)
                     if (matchedPage != null) {
                         triggerAutoBlock(
                             pkg = pkg,
                             now = now,
                             title = "Auto-Block Store ($matchedPage)",
-                            note = "Terdeteksi halaman aplikasi \"$matchedPage\" di $pkg"
+                            note = "Terdeteksi halaman/hasil aplikasi \"$matchedPage\" di $pkg"
                         )
                         return
                     }
@@ -548,6 +554,22 @@ class AnchorAccessibilityService : AccessibilityService() {
      * Attempts to tap "Cancel" / "Batal" / "Stop" buttons inside Google Play Store when a blocked
      * app download is detected so the download does not continue silently in the background.
      */
+    private fun hasExactNodeLabel(
+        node: AccessibilityNodeInfo?,
+        labels: Set<String>,
+        depth: Int = 0,
+        maxDepth: Int = 16
+    ): Boolean {
+        if (node == null || depth > maxDepth) return false
+        val t = node.text?.toString()?.trim()?.lowercase().orEmpty()
+        val d = node.contentDescription?.toString()?.trim()?.lowercase().orEmpty()
+        if (t in labels || d in labels) return true
+        for (i in 0 until node.childCount) {
+            if (hasExactNodeLabel(node.getChild(i), labels, depth + 1, maxDepth)) return true
+        }
+        return false
+    }
+
     private fun tryCancelPlayStoreDownload(root: AccessibilityNodeInfo?, depth: Int = 0): Boolean {
         if (root == null || depth > 16) return false
         val cancelExact = setOf("cancel", "batal", "batalkan", "stop", "hentikan", "berhenti")

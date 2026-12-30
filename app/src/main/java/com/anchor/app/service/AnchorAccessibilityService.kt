@@ -322,25 +322,58 @@ class AnchorAccessibilityService : AccessibilityService() {
         }
 
         // 3b. Auto-Trigger Play Store & OEM App Store Blocked App / Search Blocker (checks BOTH lists!)
+        // Smart check: ignore passive recent search history items when the user simply taps an empty search bar.
         if (pkg in appStorePackages && now - lastAutoBlockMillis > 3_000L) {
             val allBlockedTerms = (settings.blockedPlayStoreKeywords + settings.blockedKeywords)
                 .map { it.trim().lowercase() }
                 .filter { it.length >= 2 }
                 .distinct()
             if (allBlockedTerms.isNotEmpty()) {
-                val eventText = event.text.joinToString(" ")
-                val sourceText = event.source?.text?.toString().orEmpty()
-                val editableText = collectEditableText(rootInActiveWindow, maxDepth = 16)
-                val visibleText = collectVisibleText(rootInActiveWindow, depth = 0, maxDepth = 16)
-                val combined = "$eventText $sourceText $editableText $visibleText".lowercase()
-                if (combined.isNotBlank()) {
-                    val matched = matchKeywordList(combined, allBlockedTerms)
-                    if (matched != null) {
+                val editableText = collectEditableText(rootInActiveWindow, maxDepth = 16).lowercase()
+                val eventText = if (event.eventType == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED) {
+                    event.text.joinToString(" ").lowercase()
+                } else ""
+                val typedCombined = "$eventText $editableText".trim()
+
+                // 1) Check what the user is actively typing/searching in the search bar
+                val matchedTyped = if (typedCombined.isNotBlank()) {
+                    matchKeywordList(typedCombined, allBlockedTerms)
+                } else null
+
+                if (matchedTyped != null) {
+                    triggerAutoBlock(
+                        pkg = pkg,
+                        now = now,
+                        title = "Auto-Block Store ($matchedTyped)",
+                        note = "Terdeteksi pencarian \"$matchedTyped\" di $pkg"
+                    )
+                    return
+                }
+
+                // 2) Only scan full visible screen when actually on an app detail / download / result page
+                // (not on the passive search history dropdown with an empty search input).
+                val visibleText = collectVisibleText(rootInActiveWindow, depth = 0, maxDepth = 16).lowercase()
+                val isAppListingOrInstall = visibleText.contains("about this app") ||
+                    visibleText.contains("tentang aplikasi ini") ||
+                    visibleText.contains("uninstall") ||
+                    visibleText.contains("uninstal") ||
+                    visibleText.contains("rate this app") ||
+                    visibleText.contains("beri rating") ||
+                    visibleText.contains("data safety") ||
+                    visibleText.contains("keamanan data") ||
+                    visibleText.contains("cancel") ||
+                    visibleText.contains("batalkan") ||
+                    (visibleText.contains("install") && !visibleText.contains("search apps") && !visibleText.contains("telusuri aplikasi")) ||
+                    (visibleText.contains("instal") && !visibleText.contains("telusuri aplikasi") && !visibleText.contains("search apps"))
+
+                if (isAppListingOrInstall) {
+                    val matchedPage = matchKeywordList(visibleText, allBlockedTerms)
+                    if (matchedPage != null) {
                         triggerAutoBlock(
                             pkg = pkg,
                             now = now,
-                            title = "Auto-Block Store ($matched)",
-                            note = "Terdeteksi aplikasi/pencarian \"$matched\" di $pkg"
+                            title = "Auto-Block Store ($matchedPage)",
+                            note = "Terdeteksi halaman aplikasi \"$matchedPage\" di $pkg"
                         )
                         return
                     }

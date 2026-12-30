@@ -15,6 +15,7 @@ import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -132,17 +133,49 @@ class AnchorAccessibilityService : AccessibilityService() {
         "com.samsung.android.honeyboard",
         "com.touchtype.swiftkey",
         "com.android.inputmethod.latin",
+        "com.transsion.keyboard",
+        "com.emoji.keyboard.touchpal",
+        "com.cootek.smartinputv5",
+        "com.kikao.keyboard",
+        "com.facemoji.lite.xiaomi",
+        "com.preff.kb.xm",
+        "com.simejikeyboard",
+        "com.jb.emoji.gokeyboard",
+        "com.google.android.tts",
         "android"
     )
 
+    @Volatile
+    private var imePackages: Set<String> = emptySet()
+
+    private fun refreshImePackages() {
+        runCatching {
+            val imm = getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager
+            val enabled = imm?.enabledInputMethodList?.map { it.packageName }.orEmpty()
+            val all = imm?.inputMethodList?.map { it.packageName }.orEmpty()
+            val defaultIme = android.provider.Settings.Secure.getString(
+                contentResolver,
+                android.provider.Settings.Secure.DEFAULT_INPUT_METHOD
+            )?.substringBefore('/')
+            val combined = (enabled + all + listOfNotNull(defaultIme)).filter { it.isNotBlank() }.toSet()
+            imePackages = combined
+        }
+    }
+
+    private fun isSafeSystemOrIme(pkg: String): Boolean {
+        return pkg in systemSafePackages || pkg in imePackages
+    }
+
     override fun onServiceConnected() {
         super.onServiceConnected()
+        refreshImePackages()
         val app = applicationContext as AnchorApplication
         scope.launch {
             cachedSettings = app.lockoutManager.getSettings()
             app.lockoutManager.settingsFlow.collect { s ->
                 cachedSettings = s
                 if (s.isSosLocked()) {
+                    refreshImePackages()
                     ensureSosWatchdogRunning()
                 }
             }
@@ -181,7 +214,7 @@ class AnchorAccessibilityService : AccessibilityService() {
                 val activePkg = rootInActiveWindow?.packageName?.toString()
                 if (activePkg == packageName) {
                     hideShieldOverlay()
-                } else if (!activePkg.isNullOrBlank() && activePkg !in systemSafePackages) {
+                } else if (!activePkg.isNullOrBlank() && !isSafeSystemOrIme(activePkg)) {
                     val allowed = when (settings.lockoutMode) {
                         LockoutMode.RUN -> settings.runWhitelist
                         else -> settings.sosWhitelist
@@ -212,7 +245,7 @@ class AnchorAccessibilityService : AccessibilityService() {
             hideShieldOverlay()
             return
         }
-        if (pkg in systemSafePackages) return
+        if (isSafeSystemOrIme(pkg)) return
 
         val settings = cachedSettings
         val now = System.currentTimeMillis()

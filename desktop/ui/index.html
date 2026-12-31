@@ -1,0 +1,1295 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Anchor PC</title>
+<style>
+  :root {
+    --bg: #F6FAF9;
+    --bg2: #ECF4F2;
+    --surface: #FFFFFF;
+    --elevated: #EDF4F2;
+    --border: #E6EFED;
+    --primary: #14967F;
+    --primary-light: #34C6AA;
+    --primary-dim: #E2F6F2;
+    --danger: #DC4C52;
+    --danger-light: #F17278;
+    --danger-dim: #FFECEE;
+    --warm: #D4881C;
+    --warm-light: #F0AD43;
+    --warm-dim: #FFF4E0;
+    --sky: #2D83B8;
+    --sky-dim: #E6F4FD;
+    --text: #101D22;
+    --text2: #566972;
+    --muted: #8CA0A8;
+    --shadow: 0 10px 28px rgba(12, 61, 52, 0.08);
+    --shadow-sm: 0 4px 14px rgba(12, 61, 52, 0.06);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    height: 100%;
+    font-family: "Plus Jakarta Sans", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
+    background: linear-gradient(180deg, var(--bg) 0%, var(--bg2) 100%);
+    background-attachment: fixed;
+    color: var(--text);
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+  .app { max-width: 500px; margin: 0 auto; min-height: 100vh; padding: 18px 16px 104px; }
+  .header { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 14px; }
+  .date-lbl { font-size: 12px; color: var(--muted); font-weight: 500; }
+  h1 { font-size: 25px; font-weight: 800; letter-spacing: -0.5px; color: var(--text); }
+  .sub { font-size: 12.5px; color: var(--text2); margin-top: 2px; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 5px 11px; border-radius: 999px; font-size: 11px; font-weight: 700;
+    border: 1px solid var(--border); background: var(--surface); color: var(--text);
+  }
+  .pill.primary { background: var(--primary-dim); border-color: rgba(20,150,127,0.2); color: var(--primary); }
+  .pill.danger { background: var(--danger-dim); border-color: rgba(220,76,82,0.2); color: var(--danger); }
+  .pill.warm { background: var(--warm-dim); border-color: rgba(212,136,28,0.2); color: var(--warm); }
+  .pill.sky { background: var(--sky-dim); border-color: rgba(45,131,184,0.2); color: var(--sky); }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--primary); }
+  .card {
+    background: var(--surface); border-radius: 24px; padding: 18px;
+    border: 1px solid var(--border); box-shadow: var(--shadow);
+    margin-bottom: 14px; animation: reveal .36s cubic-bezier(.22,1,.36,1) both;
+  }
+  .card.warm-card { background: var(--warm-dim); border-color: rgba(212,136,28,0.22); }
+  .card.hero { border-radius: 28px; padding: 20px; }
+  @keyframes reveal {
+    from { opacity: 0; transform: translateY(12px) scale(.98); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+  @keyframes breathe {
+    0%, 100% { transform: scale(.92); opacity: .22; }
+    50% { transform: scale(1.1); opacity: .45; }
+  }
+  @keyframes shimmer {
+    0% { background-position: -220px 0; }
+    100% { background-position: 220px 0; }
+  }
+  @keyframes pulseRing {
+    0% { transform: scale(.6); opacity: .55; }
+    100% { transform: scale(1.38); opacity: 0; }
+  }
+  @keyframes eq {
+    0%,100% { height: 25%; }
+    50% { height: 95%; }
+  }
+  .row { display: flex; align-items: center; gap: 10px; }
+  .between { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .btn {
+    border: none; border-radius: 999px; padding: 13px 16px; font-weight: 700; font-size: 14px;
+    cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    transition: transform .18s cubic-bezier(.34,1.56,.64,1), opacity .15s;
+    font-family: inherit;
+  }
+  .btn:active { transform: scale(.95); }
+  .btn.sos { background: linear-gradient(135deg, var(--danger), var(--danger-light)); color: #fff; box-shadow: 0 8px 20px rgba(220,76,82,0.28); }
+  .btn.primary { background: linear-gradient(135deg, var(--primary), var(--primary-light)); color: #fff; box-shadow: 0 8px 20px rgba(20,150,127,0.25); }
+  .btn.mint { background: var(--primary-dim); color: var(--primary); }
+  .btn.warm { background: var(--warm); color: #fff; }
+  .btn.outline { background: var(--surface); color: var(--text); border: 1px solid var(--border); }
+  .btn.sm { padding: 8px 13px; font-size: 12px; }
+  .icon-btn {
+    width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--border);
+    background: var(--bg); color: var(--text2); display: inline-flex; align-items: center;
+    justify-content: center; cursor: pointer; font-size: 14px; transition: transform .15s;
+  }
+  .icon-btn:active { transform: scale(.9); }
+  .gauge-wrap { position: relative; width: 204px; height: 204px; margin: 14px auto 16px; display: flex; align-items: center; justify-content: center; }
+  .glow {
+    position: absolute; width: 224px; height: 224px; border-radius: 50%;
+    background: radial-gradient(circle, rgba(52,198,170,0.42), rgba(52,198,170,0) 68%);
+    animation: breathe 3s ease-in-out infinite; pointer-events: none;
+  }
+  .glow.warm { background: radial-gradient(circle, rgba(240,173,67,0.45), rgba(240,173,67,0) 68%); }
+  .gauge-svg { width: 100%; height: 100%; transform: rotate(-90deg); position: relative; z-index: 1; }
+  .gauge-center { position: absolute; text-align: center; z-index: 2; }
+  .big-num { font-size: 50px; font-weight: 800; line-height: 1; }
+  .tiles { display: flex; justify-content: center; align-items: center; gap: 8px; }
+  .tile {
+    width: 76px; padding: 10px 6px; border-radius: 16px; text-align: center;
+    background: var(--bg); border: 1px solid var(--border);
+  }
+  .tile.hl { background: var(--primary-dim); border-color: rgba(20,150,127,0.22); }
+  .tile .val { font-size: 21px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .tile.hl .val { color: var(--primary); }
+  .tile .unit { font-size: 9px; font-weight: 700; letter-spacing: .8px; color: var(--muted); margin-top: 2px; }
+  .tile.hl .unit { color: var(--primary); opacity: .8; }
+  .bar-track { height: 13px; border-radius: 999px; background: var(--elevated); overflow: hidden; margin: 10px 0; }
+  .bar-fill {
+    height: 100%; border-radius: 999px; transition: width .45s cubic-bezier(.22,1,.36,1);
+    background: linear-gradient(90deg, var(--primary), var(--primary-light), var(--primary));
+    background-size: 220px 100%; animation: shimmer 2.4s linear infinite;
+  }
+  .bar-fill.low { background: linear-gradient(90deg, var(--warm), var(--warm-light), var(--warm)); background-size: 220px 100%; }
+  input[type=range] { width: 100%; accent-color: var(--primary); cursor: pointer; }
+  input[type=text], input[type=number], input[type=date], input[type=time], textarea, select {
+    width: 100%; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--border);
+    background: var(--bg); color: var(--text); font-family: inherit; font-size: 13.5px; outline: none;
+  }
+  input:focus, textarea:focus, select:focus { border-color: var(--primary); background: #fff; }
+  .item-row {
+    display: flex; align-items: center; gap: 10px; padding: 11px 12px;
+    border-radius: 14px; background: var(--bg); border: 1px solid var(--border);
+    margin-top: 8px; transition: background .2s;
+  }
+  .item-row.done { background: rgba(226,246,242,0.55); }
+  .chk {
+    width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--muted);
+    display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+    cursor: pointer; transition: all .2s cubic-bezier(.34,1.56,.64,1); font-size: 12px; color: #fff;
+  }
+  .chk.on { background: var(--primary); border-color: var(--primary); transform: scale(1.06); }
+  .strike { text-decoration: line-through; color: var(--text2); }
+  .seg { display: flex; background: var(--elevated); border-radius: 999px; padding: 4px; gap: 4px; margin-bottom: 12px; }
+  .seg button {
+    flex: 1; border: none; background: transparent; padding: 8px; border-radius: 999px;
+    font-size: 12px; font-weight: 600; color: var(--text2); cursor: pointer; font-family: inherit;
+    transition: all .22s;
+  }
+  .seg button.active { background: var(--surface); color: var(--text); font-weight: 700; box-shadow: var(--shadow-sm); }
+  .chips { display: flex; gap: 7px; overflow-x: auto; padding-bottom: 4px; margin-bottom: 12px; }
+  .chip {
+    white-space: nowrap; padding: 7px 13px; border-radius: 999px; font-size: 12px; font-weight: 600;
+    border: 1px solid var(--border); background: var(--surface); color: var(--text); cursor: pointer;
+    font-family: inherit; transition: all .2s;
+  }
+  .chip.active { background: var(--primary); border-color: var(--primary); color: #fff; font-weight: 700; }
+  .amb-card {
+    padding: 12px; border-radius: 18px; border: 1px solid var(--border); background: var(--surface);
+    cursor: pointer; transition: all .22s;
+  }
+  .amb-card.active { background: var(--primary-dim); border-color: rgba(20,150,127,0.45); }
+  .eq { display: inline-flex; align-items: flex-end; gap: 2px; height: 14px; }
+  .eq i { width: 3px; background: var(--primary); border-radius: 2px; animation: eq .8s ease-in-out infinite; display: block; }
+  .eq i:nth-child(2) { animation-delay: .18s; }
+  .eq i:nth-child(3) { animation-delay: .35s; }
+  .dz-tile { padding: 14px 8px; border-radius: 18px; text-align: center; }
+  .dz-tile .n { font-size: 22px; font-weight: 800; }
+  .dz-tile .l { font-size: 11px; color: var(--text2); margin-top: 2px; }
+  .nav {
+    position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%);
+    width: min(468px, calc(100% - 24px)); background: var(--surface);
+    border: 1px solid var(--border); border-radius: 999px; padding: 7px 10px;
+    display: flex; justify-content: space-between; align-items: center;
+    box-shadow: 0 12px 32px rgba(12,61,52,0.12); z-index: 40;
+  }
+  .nav button {
+    border: none; background: transparent; padding: 9px 12px; border-radius: 999px;
+    cursor: pointer; display: inline-flex; align-items: center; gap: 5px;
+    color: var(--text2); font-size: 12px; font-weight: 700; font-family: inherit;
+    transition: all .22s cubic-bezier(.34,1.56,.64,1);
+  }
+  .nav button.active { background: var(--primary-dim); color: var(--primary); padding: 9px 14px; }
+  .nav button span.lbl { display: none; }
+  .nav button.active span.lbl { display: inline; color: var(--text); }
+  .overlay {
+    position: fixed; inset: 0; z-index: 100; display: none;
+    flex-direction: column; justify-content: space-between; align-items: center;
+    padding: 28px 22px; text-align: center;
+    background: linear-gradient(180deg, #E7F6F3 0%, var(--bg) 55%, var(--bg) 100%);
+    transition: background .6s ease;
+  }
+  .overlay.show { display: flex; }
+  .tasbih-wrap { position: relative; width: 260px; height: 260px; display: flex; align-items: center; justify-content: center; cursor: pointer; user-select: none; }
+  .tasbih-ring-pulse { position: absolute; width: 200px; height: 200px; border-radius: 50%; border: 5px solid var(--primary); opacity: 0; pointer-events: none; }
+  .tasbih-ring-pulse.fire { animation: pulseRing .55s ease-out; }
+  .tasbih-btn {
+    position: relative; z-index: 2; width: 178px; height: 178px; border-radius: 50%;
+    background: var(--surface); border: 1.5px solid rgba(20,150,127,0.28);
+    box-shadow: 0 14px 36px rgba(12,61,52,0.12); display: flex; flex-direction: column;
+    align-items: center; justify-content: center; transition: transform .18s cubic-bezier(.34,1.56,.64,1);
+  }
+  .tasbih-btn.bounce { transform: scale(.90); }
+  .arabic { font-size: 36px; font-weight: 700; line-height: 1.5; color: var(--text); }
+  .modal-bg {
+    position: fixed; inset: 0; background: rgba(16,29,34,0.38); z-index: 120;
+    display: none; align-items: center; justify-content: center; padding: 18px;
+  }
+  .modal-bg.show { display: flex; }
+  .modal { background: var(--surface); border-radius: 24px; padding: 20px; width: min(440px, 100%); max-height: 88vh; overflow-y: auto; box-shadow: 0 20px 50px rgba(0,0,0,0.18); }
+  .modal h3 { font-size: 18px; margin-bottom: 10px; }
+  .field { margin-bottom: 10px; }
+  .field label { display: block; font-size: 11.5px; font-weight: 600; color: var(--text2); margin-bottom: 4px; }
+  .toast {
+    position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%);
+    background: var(--text); color: #fff; padding: 10px 16px; border-radius: 999px;
+    font-size: 12.5px; font-weight: 600; z-index: 200; opacity: 0; pointer-events: none;
+    transition: opacity .25s, transform .25s;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(-4px); }
+  .switch { position: relative; width: 42px; height: 24px; flex-shrink: 0; }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .slider-sw { position: absolute; inset: 0; background: var(--border); border-radius: 999px; cursor: pointer; transition: .22s; }
+  .slider-sw:before { content: ""; position: absolute; width: 18px; height: 18px; left: 3px; top: 3px; background: #fff; border-radius: 50%; transition: .22s; box-shadow: 0 2px 4px rgba(0,0,0,0.15); }
+  .switch input:checked + .slider-sw { background: var(--primary); }
+  .switch input:checked + .slider-sw:before { transform: translateX(18px); }
+  .heatmap-grid { display: grid; grid-template-columns: 44px repeat(7, 1fr); gap: 4px; align-items: center; }
+  .hm-cell { height: 22px; border-radius: 6px; background: var(--elevated); }
+  .chart { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; height: 128px; align-items: end; padding-top: 8px; }
+  .bar-col { display: flex; flex-direction: column; align-items: center; height: 100%; justify-content: flex-end; gap: 6px; }
+  .pair { display: flex; align-items: flex-end; gap: 4px; height: 98px; }
+  .b { width: 10px; border-radius: 999px; transition: height .6s cubic-bezier(.34,1.3,.64,1); min-height: 6px; }
+  .b.xp { background: linear-gradient(180deg, var(--primary-light), var(--primary)); }
+  .b.ur { background: linear-gradient(180deg, var(--danger-light), var(--danger)); }
+</style>
+</head>
+<body>
+<div class="app" id="app"></div>
+
+<nav class="nav" id="nav"></nav>
+
+<!-- Dzikir 99x Full-Screen Overlay -->
+<div class="overlay" id="dzikirOverlay"></div>
+
+<!-- SOS Lockout Full-Screen Overlay -->
+<div class="overlay" id="lockoutOverlay" style="background: linear-gradient(180deg, #FDF2F2 0%, var(--bg) 55%);"></div>
+
+<!-- Generic Modal -->
+<div class="modal-bg" id="modalBg"><div class="modal" id="modalBox"></div></div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const DEFAULT_PRAYERS = [
+  ["أَعُوذُ بِاللَّهِ مِنَ الشَّيْطَانِ الرَّجِيمِ", "A'udzu billahi minasy-syaithanir-rajim", "Aku berlindung kepada Allah dari godaan setan yang terkutuk."],
+  ["حَسْبُنَا اللَّهُ وَنِعْمَ الْوَكِيلُ", "Hasbunallahu wa ni'mal wakil", "Cukuplah Allah menjadi penolong kami dan sebaik-baik pelindung."],
+  ["يَا مُقَلِّبَ الْقُلُوبِ ثَبِّتْ قَلْبِي عَلَى دِينِكَ", "Ya Muqallibal qulub, tsabbit qalbi 'ala dinik", "Wahai Dzat yang membolak-balikkan hati, teguhkan hatiku di atas agama-Mu."]
+];
+
+const DZIKIR_STAGES = [
+  { short: "1. Istighfar", arabic: "أَسْتَغْفِرُ اللَّهَ الْعَظِيمَ", title: "Astaghfirullahal 'adzim", meaning: "Aku memohon ampun kepada Allah Yang Maha Agung", color: "#14967F", light: "#34C6AA", tint: "#E4F6F2" },
+  { short: "2. Tasbih", arabic: "سُبْحَانَ اللَّهِ", title: "Subhanallah", meaning: "Maha Suci Allah", color: "#2D83B8", light: "#64B1DF", tint: "#E6F4FD" },
+  { short: "3. Tahlil", arabic: "لَا إِلَٰهَ إِلَّا اللَّهُ", title: "La ilaha illallah", meaning: "Tiada Tuhan selain Allah", color: "#D4881C", light: "#F0AD43", tint: "#FFF4E0" }
+];
+
+let state = null;
+let tab = "home";
+let focusSub = 0;
+let lombaTab = "ACTIVE";
+let insightsTab = 0;
+let triggerFilter = "Semua";
+let focusInterval = null;
+let focusRunning = false;
+let focusPaused = false;
+let focusPresetMin = 25;
+let focusRemaining = 25 * 60;
+let focusTotal = 25 * 60;
+let ambientMode = "none";
+let audioCtx = null;
+let ambientNode = null;
+let dzikirState = { active: false, standalone: false, stage: 0, count: 0, lastTap: 0, busy: false, tooFast: false };
+let dzikirDoneForUntil = 0;
+let currentPrayer = DEFAULT_PRAYERS[0];
+let breathTimer = null;
+
+function todayKey() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+}
+function fmtMMSS(sec) {
+  sec = Math.max(0, Math.floor(sec));
+  return `${String(Math.floor(sec/60)).padStart(2,'0')}:${String(sec%60).padStart(2,'0')}`;
+}
+function fmtDate(ms) {
+  if (!ms) return "-";
+  return new Date(ms).toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric" });
+}
+function fmtDateTime(ms) {
+  if (!ms) return "-";
+  return new Date(ms).toLocaleString("id-ID", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
+}
+function toast(msg) {
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.classList.add("show");
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => el.classList.remove("show"), 2600);
+}
+function esc(s) {
+  return String(s ?? "").replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+}
+
+// ---------- Offline Web Audio API (Tasbih + Ambient) ----------
+function getAudio() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === "suspended") audioCtx.resume();
+  return audioCtx;
+}
+function playBeadClick() {
+  if (!state.settings.dzikirSoundEnabled) return;
+  try {
+    const ctx = getAudio(), now = ctx.currentTime;
+    const osc = ctx.createOscillator(), g = ctx.createGain();
+    osc.type = "triangle"; osc.frequency.setValueAtTime(420, now);
+    osc.frequency.exponentialRampToValueAtTime(190, now + 0.04);
+    g.gain.setValueAtTime(0.18, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
+    osc.connect(g); g.connect(ctx.destination); osc.start(now); osc.stop(now + 0.05);
+  } catch {}
+}
+function playStageChime() {
+  if (!state.settings.dzikirSoundEnabled) return;
+  try {
+    const ctx = getAudio(), now = ctx.currentTime;
+    [523.25, 783.99, 1046.5].forEach((freq, i) => {
+      const osc = ctx.createOscillator(), g = ctx.createGain();
+      osc.type = "sine"; osc.frequency.setValueAtTime(freq, now + i * 0.08);
+      g.gain.setValueAtTime(0.0001, now + i * 0.08);
+      g.gain.linearRampToValueAtTime(0.12, now + i * 0.08 + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.08 + 0.75);
+      osc.connect(g); g.connect(ctx.destination); osc.start(now + i * 0.08); osc.stop(now + i * 0.08 + 0.8);
+    });
+  } catch {}
+}
+function setAmbient(mode) {
+  stopAmbient();
+  if (mode === "none") { ambientMode = "none"; render(); return; }
+  ambientMode = mode;
+  try {
+    const ctx = getAudio();
+    const g = ctx.createGain(); g.gain.value = 0.09; g.connect(ctx.destination);
+    if (mode === "lofi") {
+      const oscs = [110, 164.81, 261.63].map(f => {
+        const o = ctx.createOscillator(); o.type = "sine"; o.frequency.value = f;
+        o.connect(g); o.start(); return o;
+      });
+      ambientNode = { stop: () => { oscs.forEach(o => o.stop()); g.disconnect(); } };
+    } else {
+      const bufSize = ctx.sampleRate * 2;
+      const buf = ctx.createBuffer(1, bufSize, ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      let last = 0;
+      for (let i = 0; i < bufSize; i++) {
+        const w = Math.random() * 2 - 1;
+        if (mode === "rain") { last = (last + 0.04 * w) / 1.04; data[i] = last * 2.4; }
+        else data[i] = w * 0.35;
+      }
+      const src = ctx.createBufferSource(); src.buffer = buf; src.loop = true;
+      src.connect(g); src.start();
+      ambientNode = { stop: () => { src.stop(); g.disconnect(); } };
+    }
+  } catch {}
+  render();
+}
+function stopAmbient() {
+  if (ambientNode) { try { ambientNode.stop(); } catch {} ambientNode = null; }
+}
+
+// ---------- API Sync ----------
+async function fetchState() {
+  const res = await fetch("/api/state");
+  state = await res.json();
+  checkLockoutState();
+  render();
+}
+async function saveState() {
+  await fetch("/api/save", {
+    method: "POST", headers: {"Content-Type":"application/json"},
+    body: JSON.stringify(state)
+  });
+}
+function awardXp(source, amount) {
+  state.xpLogs.unshift({ id: Date.now(), source, amount, dateKey: todayKey(), createdAt: Date.now() });
+}
+function totalXp() { return (state.xpLogs || []).reduce((a, b) => a + (b.amount || 0), 0); }
+function levelInfo() {
+  const xp = totalXp();
+  return { xp, level: Math.floor(xp / 200) + 1, progress: (xp % 200) / 200 };
+}
+function gaugeSvg(pct, size, stroke, c1, c2, track="#EDF4F2") {
+  const r = (size - stroke) / 2, c = 2 * Math.PI * r, off = c * (1 - Math.max(0, Math.min(1, pct)));
+  const gid = "g" + Math.random().toString(36).slice(2,7);
+  return `<svg class="gauge-svg" viewBox="0 0 ${size} ${size}">
+    <defs><linearGradient id="${gid}" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="${c1}"/><stop offset="100%" stop-color="${c2}"/></linearGradient></defs>
+    <circle cx="${size/2}" cy="${size/2}" r="${r}" fill="none" stroke="${track}" stroke-width="${stroke}" stroke-linecap="round"/>
+    <circle cx="${size/2}" cy="${size/2}" r="${r}" fill="none" stroke="url(#${gid})" stroke-width="${stroke}" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${off}" style="transition:stroke-dashoffset .55s cubic-bezier(.22,1,.36,1)"/>
+  </svg>`;
+}
+
+// ---------- Lockout & Dzikir Flow ----------
+function isLocked() { return (state.settings.lockoutUntilMillis || 0) > Date.now(); }
+function checkLockoutState() {
+  const locked = isLocked();
+  if (locked && !dzikirState.active) {
+    if (dzikirDoneForUntil !== state.settings.lockoutUntilMillis) {
+      startDzikir(false);
+    } else {
+      showLockoutOverlay();
+    }
+  } else if (!locked) {
+    if (!dzikirState.standalone) {
+      document.getElementById("dzikirOverlay").classList.remove("show");
+    }
+    document.getElementById("lockoutOverlay").classList.remove("show");
+  }
+}
+
+async function triggerSos() {
+  const mins = Number(state.settings.lockoutDurationMinutes || 10);
+  const res = await fetch("/api/sos", { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({ minutes: mins }) });
+  const data = await res.json();
+  state.settings.lockoutUntilMillis = data.lockoutUntilMillis;
+  state.settings.lockoutMode = "SOS";
+  awardXp("Berani Mengaktifkan SOS", 25);
+  await saveState();
+  startDzikir(false);
+}
+
+function startDzikir(standalone) {
+  dzikirState = { active: true, standalone, stage: 0, count: 0, lastTap: 0, busy: false, tooFast: false };
+  document.getElementById("lockoutOverlay").classList.remove("show");
+  document.getElementById("dzikirOverlay").classList.add("show");
+  renderDzikir();
+}
+
+function tapDzikir() {
+  if (dzikirState.busy) return;
+  const now = Date.now();
+  if (state.settings.dzikirCooldownEnabled && now - dzikirState.lastTap < 400) {
+    dzikirState.tooFast = true;
+    renderDzikir();
+    return;
+  }
+  dzikirState.lastTap = now;
+  dzikirState.tooFast = false;
+  dzikirState.count += 1;
+
+  const btn = document.getElementById("tasbihBtn");
+  const pulse = document.getElementById("tasbihPulse");
+  if (btn) { btn.classList.add("bounce"); setTimeout(() => btn.classList.remove("bounce"), 150); }
+  if (pulse) { pulse.classList.remove("fire"); void pulse.offsetWidth; pulse.classList.add("fire"); }
+
+  if (dzikirState.count >= 33) {
+    playStageChime();
+    dzikirState.busy = true;
+    renderDzikir();
+    setTimeout(async () => {
+      if (dzikirState.stage < 2) {
+        dzikirState.stage += 1;
+        dzikirState.count = 0;
+        dzikirState.busy = false;
+        renderDzikir();
+      } else {
+        state.dzikirLogs.unshift({
+          id: Date.now(), astaghfirullahCount: 33, subhanallahCount: 33, tahlilCount: 33,
+          source: dzikirState.standalone ? "Mandiri (PC)" : "SOS (PC)", dateKey: todayKey(), createdAt: Date.now()
+        });
+        awardXp(dzikirState.standalone ? "Dzikir 99× Mandiri" : "Dzikir 99× SOS", 40);
+        await saveState();
+        document.getElementById("dzikirOverlay").classList.remove("show");
+        if (dzikirState.standalone) {
+          dzikirState.active = false;
+          dzikirState.standalone = false;
+          toast("Alhamdulillah! 99× dzikir selesai (+40 XP)");
+          render();
+        } else {
+          dzikirDoneForUntil = state.settings.lockoutUntilMillis;
+          dzikirState.active = false;
+          await fetch("/api/ack_block", { method: "POST" });
+          showLockoutOverlay();
+        }
+      }
+    }, 520);
+  } else {
+    playBeadClick();
+    renderDzikir();
+  }
+}
+
+function renderDzikir() {
+  const s = DZIKIR_STAGES[dzikirState.stage];
+  const ov = document.getElementById("dzikirOverlay");
+  ov.style.background = `linear-gradient(180deg, ${s.tint} 0%, var(--bg) 60%)`;
+  const leftSec = Math.max(0, Math.ceil((state.settings.lockoutUntilMillis - Date.now()) / 1000));
+  const totalDone = Math.min(99, dzikirState.stage * 33 + dzikirState.count);
+  ov.innerHTML = `
+    <div style="width:100%;max-width:460px;">
+      <div class="between" style="margin-bottom:14px;">
+        ${dzikirState.standalone ? `<button class="icon-btn" onclick="closeStandaloneDzikir()">✕</button>` : `<span style="width:34px"></span>`}
+        <span class="pill ${dzikirState.standalone ? 'primary' : 'danger'}" id="dzBadge">
+          ${dzikirState.standalone ? 'DZIKIR MANDIRI' : '● SOS AKTIF · ' + fmtMMSS(leftSec)}
+        </span>
+        <button class="icon-btn" onclick="toggleDzikirSound()">${state.settings.dzikirSoundEnabled ? '🔊' : '🔇'}</button>
+      </div>
+      <div class="seg" style="background:#fff;border:1px solid var(--border);">
+        ${DZIKIR_STAGES.map((st, i) => `
+          <button class="${i===dzikirState.stage ? 'active' : ''}" style="${i===dzikirState.stage ? `background:${st.tint};color:${st.color}` : (i<dzikirState.stage ? `color:${st.color}` : '')}">
+            ${i<dzikirState.stage ? '✓ ' + st.short.split('. ')[1] : st.short}
+          </button>`).join('')}
+      </div>
+    </div>
+    <div>
+      <div class="arabic">${s.arabic}</div>
+      <div style="font-size:22px;font-weight:800;color:${s.color};margin-top:8px;">${s.title}</div>
+      <div style="font-size:13px;color:var(--text2);margin-top:4px;">${s.meaning}</div>
+    </div>
+    <div class="tasbih-wrap" onclick="tapDzikir()">
+      <div class="glow" style="background:radial-gradient(circle, ${s.light}55, transparent 68%);"></div>
+      <div class="tasbih-ring-pulse" id="tasbihPulse" style="border-color:${s.color};"></div>
+      ${gaugeSvg(dzikirState.count / 33, 244, 11, s.color, s.light, s.color + '26')}
+      <div class="tasbih-btn" id="tasbihBtn" style="border-color:${s.color}44;">
+        <div style="font-size:48px;font-weight:800;color:${s.color};line-height:1;">${dzikirState.busy ? '✓' : dzikirState.count}</div>
+        <div style="font-size:14px;color:var(--muted);margin-top:4px;">${dzikirState.busy ? 'Selesai' : '/ 33 · Ketuk'}</div>
+      </div>
+    </div>
+    <div class="card" style="width:100%;max-width:460px;margin:0;text-align:left;">
+      <div class="between">
+        <div>
+          <div style="font-size:11px;color:${dzikirState.tooFast ? s.color : 'var(--text2)'};font-weight:600;">
+            ${dzikirState.tooFast ? 'Pelan-pelan ya, hayati bacaannya...' : 'Total Dzikir Sesi Ini'}
+          </div>
+          <div style="font-size:19px;font-weight:800;">${totalDone} / 99</div>
+        </div>
+        <button class="btn outline sm" onclick="dzikirState.count=0;renderDzikir()">Ulangi</button>
+      </div>
+    </div>
+  `;
+}
+function closeStandaloneDzikir() {
+  dzikirState.active = false; dzikirState.standalone = false;
+  document.getElementById("dzikirOverlay").classList.remove("show");
+  render();
+}
+async function toggleDzikirSound() {
+  state.settings.dzikirSoundEnabled = !state.settings.dzikirSoundEnabled;
+  await saveState(); renderDzikir();
+}
+
+function showLockoutOverlay() {
+  const ov = document.getElementById("lockoutOverlay");
+  ov.classList.add("show");
+  currentPrayer = DEFAULT_PRAYERS[Math.floor(Math.random() * DEFAULT_PRAYERS.length)];
+  renderLockout();
+}
+function renderLockout() {
+  const ov = document.getElementById("lockoutOverlay");
+  const leftSec = Math.max(0, Math.ceil((state.settings.lockoutUntilMillis - Date.now()) / 1000));
+  const note = (state.settings.selfNotes || [])[Math.floor((state.settings.lockoutUntilMillis / 1000) % Math.max(1, (state.settings.selfNotes || []).length))] || "Tarik napas pelan. Dorongan ini cuma lewat sebentar.";
+  const reason = state.pcRuntime?.lastBlockReason || "Tenang. Semua baik-baik saja. Tarik napas dalam.";
+  ov.innerHTML = `
+    <div style="width:100%;max-width:460px;">
+      <span class="pill danger">🔒 HARD LOCK AKTIF</span>
+      <div id="lockCountdown" style="font-size:60px;font-weight:800;margin:10px 0 4px;font-variant-numeric:tabular-nums;">${fmtMMSS(leftSec)}</div>
+      <div style="font-size:13px;color:var(--text2);">${esc(reason)}</div>
+    </div>
+    <div style="width:100%;max-width:460px;">
+      <div class="card" style="font-style:italic;font-size:15px;line-height:1.55;">"${esc(note)}"</div>
+      <div class="card" style="background:var(--primary-dim);border-color:rgba(20,150,127,0.22);">
+        <div class="arabic" style="font-size:22px;">${currentPrayer[0]}</div>
+        <div style="font-size:12.5px;font-weight:700;color:var(--primary);margin-top:4px;">${currentPrayer[1]}</div>
+        <div style="font-size:11.5px;color:var(--text2);margin-top:2px;">${currentPrayer[2]}</div>
+      </div>
+      <div class="row" style="justify-content:center;">
+        <button class="btn mint" onclick="dzikirDoneForUntil=0;startDzikir(false)">🌿 Ulang Dzikir</button>
+        <button class="btn outline" onclick="openBreathing()">🧘 Napas 4-4-4</button>
+      </div>
+    </div>
+    <div style="font-size:11.5px;color:var(--muted);">Terkunci sampai timer mencapai 00:00</div>
+  `;
+}
+
+// ---------- Modals ----------
+function openModal(html) {
+  document.getElementById("modalBox").innerHTML = html;
+  document.getElementById("modalBg").classList.add("show");
+}
+function closeModal() {
+  clearInterval(breathTimer);
+  document.getElementById("modalBg").classList.remove("show");
+}
+function openBreathing() {
+  let left = 30;
+  const draw = () => {
+    const ph = Math.floor(((30 - left) % 12) / 4);
+    const txt = ["Tarik napas pelan (4 detik)", "Tahan lembut (4 detik)", "Hembuskan perlahan (4 detik)"][ph];
+    openModal(`<div style="text-align:center;">
+      <h3>Napas Tenang 4-4-4</h3>
+      <div style="font-size:52px;font-weight:800;color:var(--primary);margin:14px 0;">${left}s</div>
+      <div style="font-size:15px;color:var(--text2);margin-bottom:18px;">${txt}</div>
+      <button class="btn primary" style="width:100%;" onclick="closeModal()">Selesai</button>
+    </div>`);
+  };
+  draw();
+  breathTimer = setInterval(() => {
+    left--; if (left <= 0) { closeModal(); return; } draw();
+  }, 1000);
+}
+
+// ---------- Tab Renderers ----------
+function renderHome() {
+  const s = state.settings;
+  const elapsed = Math.max(0, Date.now() - (s.streakStartMillis || Date.now()));
+  const days = Math.floor(elapsed / 86400000);
+  const hrs = Math.floor((elapsed % 86400000) / 3600000);
+  const mins = Math.floor((elapsed % 3600000) / 60000);
+  const secs = Math.floor((elapsed % 60000) / 1000);
+  const nextM = [1,3,7,14,30,60,90,180,365].find(m => days < m) || (Math.floor(days/30)+1)*30;
+  const pct = Math.min(1, (elapsed / 86400000) / nextM);
+  const lv = levelInfo();
+  const savedHrs = ((elapsed / 86400000) * (s.estimatedHoursSavedPerDay || 1.5)).toFixed(1);
+  const tKey = todayKey();
+  const todayEnergy = (state.energyCheckIns || []).find(e => e.dateKey === tKey)?.energyPercent ?? 72;
+  const todayTasks = (state.dailyFocus || []).filter(t => t.dateKey === tKey);
+  const doneCnt = todayTasks.filter(t => t.isCompleted).length;
+  const dateStr = new Date().toLocaleDateString("id-ID", { weekday:"long", day:"numeric", month:"long" });
+
+  return `
+    <div class="header">
+      <div>
+        <div class="date-lbl">${dateStr}</div>
+        <h1>Halo, ${esc(s.userName)}</h1>
+      </div>
+      <div class="pill" style="cursor:pointer;" onclick="switchTab('insights')">
+        <span style="width:14px;height:14px;border-radius:50%;border:2.5px solid var(--warm);display:inline-block;"></span>
+        Lv.${lv.level} · ${lv.xp} XP
+      </div>
+    </div>
+
+    <div class="card hero">
+      <div class="between">
+        <span class="pill primary"><span class="dot"></span> TIMER BEBAS PMO</span>
+        <div class="row" style="gap:6px;">
+          <button class="icon-btn" title="Atur Waktu Mulai" onclick="openBackdateModal()">↺</button>
+          <button class="icon-btn" title="Reset Streak" onclick="openResetModal()">↻</button>
+        </div>
+      </div>
+      <div class="gauge-wrap">
+        <div class="glow"></div>
+        ${gaugeSvg(pct, 204, 13, "#14967F", "#34C6AA")}
+        <div class="gauge-center">
+          <div class="big-num" id="homeDays">${days}</div>
+          <div style="font-size:15px;font-weight:700;color:var(--primary);">Hari Bersih</div>
+          <div style="font-size:11px;color:var(--muted);margin-top:2px;">Target: ${nextM} hari (${Math.round(pct*100)}%)</div>
+        </div>
+      </div>
+      <div class="tiles">
+        <div class="tile"><div class="val" id="homeH">${String(hrs).padStart(2,'0')}</div><div class="unit">JAM</div></div>
+        <b style="color:var(--muted)">:</b>
+        <div class="tile"><div class="val" id="homeM">${String(mins).padStart(2,'0')}</div><div class="unit">MENIT</div></div>
+        <b style="color:var(--muted)">:</b>
+        <div class="tile hl"><div class="val" id="homeS">${String(secs).padStart(2,'0')}</div><div class="unit">DETIK</div></div>
+      </div>
+      <div style="text-align:center;font-size:11.5px;color:var(--text2);margin-top:12px;">
+        ⏱ ${savedHrs} jam produktif diselamatkan
+      </div>
+    </div>
+
+    <div class="grid2">
+      <button class="btn sos" onclick="triggerSos()">🛡 SOS Hard Lock</button>
+      <button class="btn mint" onclick="startDzikir(true)">🌿 Dzikir 99×</button>
+    </div>
+
+    <div class="card">
+      <div class="between">
+        <div>
+          <div style="font-size:15px;font-weight:700;">Baterai Energi Harian</div>
+          <div style="font-size:11.5px;color:${todayEnergy<40?'var(--warm)':'var(--text2)'};">${todayEnergy<40?'Lagi capek? Fokus 1 hal & waspada':'Stabil & siap fokus'}</div>
+        </div>
+        <div style="font-size:22px;font-weight:800;color:${todayEnergy<40?'var(--warm)':'var(--primary)'};" id="energyVal">${todayEnergy}%</div>
+      </div>
+      <div class="bar-track"><div class="bar-fill ${todayEnergy<40?'low':''}" id="energyBar" style="width:${todayEnergy}%;"></div></div>
+      <input type="range" min="1" max="100" value="${todayEnergy}" oninput="document.getElementById('energyVal').textContent=this.value+'%';document.getElementById('energyBar').style.width=this.value+'%';" onchange="saveEnergy(Number(this.value))" />
+    </div>
+
+    <div class="card warm-card">
+      <div class="between">
+        <div>
+          <div style="font-size:15px;font-weight:700;">Memory Vault</div>
+          <div style="font-size:11.5px;color:var(--text2);">Simpan momen syukur hari ini</div>
+        </div>
+        <div class="row" style="gap:6px;">
+          <button class="btn outline sm" onclick="openMemoryModal()">+ 1 Hal Baik</button>
+          <button class="btn warm sm" onclick="showRandomMemory()">✨ Ingatkan</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="between">
+        <div>
+          <div style="font-size:15px;font-weight:700;">Top 3 Fokus Hari Ini</div>
+          <div style="font-size:11.5px;color:var(--text2);">Selesaikan 3 hal untuk WIN DAY</div>
+        </div>
+        <span class="pill ${todayTasks.length===3 && doneCnt===3 ? 'primary':''}">${todayTasks.length===3 && doneCnt===3 ? 'WIN DAY' : doneCnt+' / 3'}</span>
+      </div>
+      ${todayTasks.length === 0 ? `<button class="btn outline" style="width:100%;margin-top:10px;" onclick="switchTab('focus')">+ Pilih Fokus Utama Hari Ini</button>` :
+        todayTasks.map(t => `
+          <div class="item-row ${t.isCompleted?'done':''}" onclick="toggleFocus(${t.id})">
+            <span class="chk ${t.isCompleted?'on':''}">${t.isCompleted?'✓':''}</span>
+            <span class="${t.isCompleted?'strike':''}" style="flex:1;font-size:14px;">${esc(t.title)}</span>
+          </div>`).join('')}
+    </div>
+  `;
+}
+
+function renderFocus() {
+  const tKey = todayKey();
+  const todayTasks = (state.dailyFocus || []).filter(t => t.dateKey === tKey);
+  const pct = focusRunning ? focusRemaining / focusTotal : 0.72;
+  return `
+    <div class="header">
+      <div><h1>Fokus & Kebiasaan</h1><div class="sub">Ritme kerja tenang tanpa distraksi</div></div>
+      <button class="pill" style="cursor:pointer;" onclick="openBreathing()">🧘 Grounding 30s</button>
+    </div>
+    <div class="card hero" style="text-align:center;">
+      <div class="row" style="justify-content:center;flex-wrap:wrap;margin-bottom:6px;">
+        <button class="chip ${focusPresetMin===25?'active':''}" onclick="setFocusPreset(25)">25/5</button>
+        <button class="chip ${focusPresetMin===50?'active':''}" onclick="setFocusPreset(50)">50/10</button>
+        <button class="chip" onclick="setFocusPreset(5);startStopFocus()">5m Anti-Mager</button>
+      </div>
+      <div class="gauge-wrap">
+        <div class="glow"></div>
+        ${gaugeSvg(pct, 204, 12, "#14967F", "#34C6AA")}
+        <div class="gauge-center">
+          <div style="font-size:40px;font-weight:800;font-variant-numeric:tabular-nums;" id="pomTimer">${fmtMMSS(focusRunning ? focusRemaining : focusPresetMin*60)}</div>
+          <div class="row" style="justify-content:center;margin-top:8px;">
+            <button class="btn primary" style="width:52px;height:52px;padding:0;font-size:20px;" onclick="startStopFocus()">${focusRunning && !focusPaused ? '❚❚' : '▶'}</button>
+            ${focusRunning ? `<button class="btn outline" style="width:52px;height:52px;padding:0;color:var(--danger);" onclick="resetFocus()">■</button>` : ''}
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div style="font-weight:700;font-size:15px;margin-bottom:8px;">Suara Latar Offline</div>
+    <div class="grid3" style="margin-bottom:14px;">
+      ${[["rain","💧","Hujan"],["white","〰","White Noise"],["lofi","🎧","Lo-fi"]].map(([m,ic,lb])=>`
+        <div class="amb-card ${ambientMode===m?'active':''}" onclick="setAmbient('${ambientMode===m?'none':m}')">
+          <div class="between"><span>${ic}</span>${ambientMode===m?'<span class="eq"><i></i><i></i><i></i></span>':''}</div>
+          <div style="font-size:12px;font-weight:700;margin-top:8px;">${lb}</div>
+        </div>`).join('')}
+    </div>
+
+    <div class="seg">
+      <button class="${focusSub===0?'active':''}" onclick="focusSub=0;render()">Top 3 Focus</button>
+      <button class="${focusSub===1?'active':''}" onclick="focusSub=1;render()">Backlog</button>
+      <button class="${focusSub===2?'active':''}" onclick="focusSub=2;render()">Habits</button>
+    </div>
+
+    <div class="card">
+      ${focusSub===0 ? `
+        <div class="between"><b>Top 3 (${todayTasks.length}/3)</b>${todayTasks.length<3?`<button class="btn mint sm" onclick="openAddFocusModal()">+ Tambah</button>`:''}</div>
+        ${todayTasks.map(t=>`
+          <div class="item-row ${t.isCompleted?'done':''}">
+            <span class="pill primary">${esc(t.startTime || (t.estimatedMinutes+'m'))}</span>
+            <span class="${t.isCompleted?'strike':''}" style="flex:1;font-size:13.5px;">${esc(t.title)}</span>
+            <span class="chk ${t.isCompleted?'on':''}" onclick="toggleFocus(${t.id})">${t.isCompleted?'✓':''}</span>
+            <button class="icon-btn" style="width:26px;height:26px;font-size:11px;" onclick="delItem('dailyFocus',${t.id})">✕</button>
+          </div>`).join('') || `<div class="sub" style="margin-top:8px;">Belum ada fokus hari ini.</div>`}
+      ` : focusSub===1 ? `
+        <div class="between"><b>Backlog / Parkiran Ide</b><button class="btn mint sm" onclick="openAddBacklogModal()">+ Tambah</button></div>
+        ${(state.backlog||[]).map(b=>`
+          <div class="item-row ${b.isDone?'done':''}">
+            <span class="chk ${b.isDone?'on':''}" onclick="toggleBacklog(${b.id})">${b.isDone?'✓':''}</span>
+            <span class="${b.isDone?'strike':''}" style="flex:1;">${esc(b.title)}</span>
+            <button class="icon-btn" style="width:26px;height:26px;font-size:11px;" onclick="delItem('backlog',${b.id})">✕</button>
+          </div>`).join('') || `<div class="sub" style="margin-top:8px;">Parkirkan ide kecil di sini.</div>`}
+      ` : `
+        <div class="between"><b>Habit Harian</b><button class="btn mint sm" onclick="openAddHabitModal()">+ Tambah</button></div>
+        ${(state.habits||[]).map(h=>{
+          const done = h.lastCompletedDate === tKey;
+          return `<div class="item-row ${done?'done':''}">
+            <span class="chk ${done?'on':''}" onclick="toggleHabit(${h.id})">${done?'✓':''}</span>
+            <div style="flex:1;"><b>${esc(h.title)}</b><div class="sub">Streak ${h.currentStreak||0} hari</div></div>
+            <button class="icon-btn" style="width:26px;height:26px;font-size:11px;" onclick="delItem('habits',${h.id})">✕</button>
+          </div>`;
+        }).join('') || `<div class="sub" style="margin-top:8px;">Tambahkan 1–7 kebiasaan baik.</div>`}
+      `}
+    </div>
+
+    <div class="card" style="padding:8px 8px 8px 14px;border-radius:999px;">
+      <div class="row">
+        <input id="brainIn" type="text" placeholder="Brain dump cepat pikiranmu..." style="border:none;background:transparent;padding:6px 0;" onkeydown="if(event.key==='Enter')addBrain()" />
+        <button class="btn mint sm" onclick="addBrain()">Simpan</button>
+      </div>
+    </div>
+    ${(state.brainDump||[]).slice(0,4).map(b=>`<div class="between" style="padding:2px 8px;font-size:12px;color:var(--text2);"><span>• ${esc(b.content)}</span><span style="cursor:pointer;" onclick="delItem('brainDump',${b.id})">✕</span></div>`).join('')}
+  `;
+}
+
+function renderLomba() {
+  const tabs = [["ACTIVE","Aktif"],["WISHLIST","Wishlist"],["PENDING_RESULT","Menunggu"],["COMPLETED","Selesai"]];
+  const list = (state.competitions || []).filter(c => c.status === lombaTab);
+  return `
+    <div class="header">
+      <div><h1>Tracker Lomba</h1><div class="sub">Karya nyata & portofolio terukur</div></div>
+      <button class="icon-btn" style="background:var(--primary-dim);color:var(--primary);width:42px;height:42px;font-size:20px;border:none;" onclick="openAddCompModal()">+</button>
+    </div>
+    <div class="chips">
+      ${tabs.map(([k,l])=>`<button class="chip ${lombaTab===k?'active':''}" onclick="lombaTab='${k}';render()">${l} (${(state.competitions||[]).filter(c=>c.status===k).length})</button>`).join('')}
+    </div>
+    ${list.map(c => `
+      <div class="card">
+        <div class="between" style="align-items:flex-start;">
+          <div>
+            <div class="row" style="gap:6px;margin-bottom:6px;">
+              ${c.isFeePaid ? `<span class="pill primary">Lunas</span>` : `<span class="pill">${c.registrationFee ? 'Rp '+Number(c.registrationFee).toLocaleString('id-ID') : 'Gratis'}</span>`}
+            </div>
+            <div style="font-size:17px;font-weight:800;">${esc(c.name)}</div>
+            <div class="sub">${esc(c.category || '')}</div>
+          </div>
+          <div style="position:relative;width:54px;height:54px;display:flex;align-items:center;justify-content:center;">
+            ${gaugeSvg((c.progressPercent||0)/100, 54, 5.5, "#14967F", "#34C6AA")}
+            <span style="position:absolute;font-size:11px;font-weight:800;">${c.progressPercent||0}%</span>
+          </div>
+        </div>
+        ${(c.prizeInfo || c.selfReward) ? `<div class="pill warm" style="margin-top:10px;border-radius:10px;width:100%;">🏆 ${esc([c.prizeInfo, c.selfReward && 'Reward: '+c.selfReward].filter(Boolean).join(' · '))}</div>`:''}
+        ${c.status==='COMPLETED' ? `<button class="btn outline sm" style="width:100%;margin-top:10px;" onclick="copyCv(${c.id})">📋 Copy Ringkasan CV / LinkedIn</button>`:''}
+        <div class="row" style="justify-content:flex-end;margin-top:8px;">
+          <button class="btn outline sm" onclick="moveComp(${c.id})">Geser Status</button>
+          <button class="icon-btn" style="width:30px;height:30px;" onclick="delItem('competitions',${c.id})">✕</button>
+        </div>
+      </div>`).join('') || `<div class="card"><div class="sub">Belum ada lomba di status ini. Ketuk tombol + di kanan atas.</div></div>`}
+  `;
+}
+
+function renderInsights() {
+  const lv = levelInfo();
+  const dz = state.dzikirLogs || [];
+  const totalA = dz.reduce((a,b)=>a+(b.astaghfirullahCount||0),0);
+  const totalS = dz.reduce((a,b)=>a+(b.subhanallahCount||0),0);
+  const totalT = dz.reduce((a,b)=>a+(b.tahlilCount||0),0);
+  const focusMin = (state.dailyFocus||[]).filter(t=>t.isCompleted).reduce((a,b)=>a+(b.estimatedMinutes||0),0);
+  const byDay = {};
+  (state.dailyFocus||[]).forEach(t=>{ (byDay[t.dateKey]=byDay[t.dateKey]||[]).push(t); });
+  const winDays = Object.values(byDay).filter(arr=>arr.length>=3 && arr.every(x=>x.isCompleted)).length;
+  const cleanDays = Math.floor(Math.max(0, Date.now()-(state.settings.streakStartMillis||Date.now()))/86400000);
+
+  // 7-day chart
+  const days = Array.from({length:7}, (_,i)=>{ const d=new Date(); d.setDate(d.getDate()-(6-i)); return d; });
+  const xpMap = {}, urMap = {};
+  (state.xpLogs||[]).forEach(x=>{ xpMap[x.dateKey]=(xpMap[x.dateKey]||0)+(x.amount||0); });
+  (state.triggerJournal||[]).forEach(t=>{ const k=new Date(t.timestamp).toISOString().slice(0,10); urMap[k]=(urMap[k]||0)+1; });
+  const maxXp = Math.max(100, ...Object.values(xpMap));
+  const maxUr = Math.max(2, ...Object.values(urMap));
+
+  // Heatmap 3x7
+  const hm = [[0,0,0,0,0,0,0],[0,0,0,0,0,0,0],[0,0,0,0,0,0,0]];
+  (state.triggerJournal||[]).forEach(t=>{
+    const d = new Date(t.timestamp), h = d.getHours();
+    const r = h>=5&&h<=11 ? 0 : (h>=12&&h<=18 ? 1 : 2);
+    const c = (d.getDay()+6)%7;
+    hm[r][c]++;
+  });
+  const hmMax = Math.max(1, ...hm.flat());
+  const filteredTr = (state.triggerJournal||[]).filter(t=>{
+    if (triggerFilter==="Urge") return !t.isRelapse && !String(t.trigger).startsWith("Auto-Block");
+    if (triggerFilter==="Relapse") return t.isRelapse;
+    if (triggerFilter==="Auto-Block") return String(t.trigger).startsWith("Auto-Block");
+    return true;
+  });
+
+  return `
+    <div class="header">
+      <div><h1>Insights & Vault</h1><div class="sub">Refleksi progres & kenangan baik</div></div>
+      <button class="btn warm sm" onclick="showRandomMemory()">✨ Ingatkan</button>
+    </div>
+    <div class="card">
+      <div class="row">
+        <div style="position:relative;width:72px;height:72px;display:flex;align-items:center;justify-content:center;">
+          <div class="glow warm" style="width:86px;height:86px;"></div>
+          ${gaugeSvg(lv.progress, 72, 7, "#D4881C", "#F0AD43", "#FFF4E0")}
+          <span style="position:absolute;font-weight:800;font-size:15px;">Lv.${lv.level}</span>
+        </div>
+        <div><div style="font-size:21px;font-weight:800;">${lv.xp} XP</div><div class="sub">${200 - (lv.xp%200)} XP lagi menuju Level ${lv.level+1}</div></div>
+      </div>
+      <div class="grid2" style="margin:12px 0 0;">
+        <div class="dz-tile" style="background:var(--primary-dim);text-align:left;padding:12px;"><div class="l" style="color:var(--primary);">Total Menit Fokus</div><div class="n" style="font-size:18px;">${focusMin}m</div></div>
+        <div class="dz-tile" style="background:var(--warm-dim);text-align:left;padding:12px;"><div class="l" style="color:var(--warm);">Win Days</div><div class="n" style="font-size:18px;">${winDays} Hari</div></div>
+      </div>
+    </div>
+
+    <div class="chips">
+      ${[1,3,7,14,30,90].map(m=>`<span class="pill ${cleanDays>=m?'primary':''}">${cleanDays>=m?'✓ ':''}${m}h</span>`).join('')}
+    </div>
+
+    <div class="chips">
+      ${["Ringkasan","Jurnal Pemicu","Memory Vault"].map((l,i)=>`<button class="chip ${insightsTab===i?'active':''}" onclick="insightsTab=${i};render()">${l}</button>`).join('')}
+    </div>
+
+    ${insightsTab===0 ? `
+      <div class="card">
+        <div class="between"><b>XP Produktif vs Dorongan</b><span style="font-size:11px;color:var(--text2);">● XP &nbsp; ● Urge</span></div>
+        <div class="chart">
+          ${days.map(d=>{
+            const k = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+            const xpH = Math.round(((xpMap[k]||0)/maxXp)*90);
+            const urH = Math.round(((urMap[k]||0)/maxUr)*90);
+            return `<div class="bar-col"><div class="pair"><div class="b xp" style="height:${xpH}px"></div><div class="b ur" style="height:${urH}px"></div></div><span style="font-size:10px;color:var(--muted);font-weight:700;">${d.toLocaleDateString('id-ID',{weekday:'narrow'})}</span></div>`;
+          }).join('')}
+        </div>
+      </div>
+      <div class="card">
+        <b style="display:block;margin-bottom:10px;">Peta Waktu Rawan (Jam × Hari)</b>
+        <div class="heatmap-grid">
+          <span></span>${["S","S","R","K","J","S","M"].map(x=>`<span style="text-align:center;font-size:10px;color:var(--muted);">${x}</span>`).join('')}
+          ${["Pagi","Siang","Malam"].map((lbl,r)=>`<span style="font-size:10px;color:var(--muted);">${lbl}</span>${hm[r].map(v=>`<div class="hm-cell" style="${v>0?`background:rgba(220,76,82,${0.28+0.72*v/hmMax})`:''}"></div>`).join('')}`).join('')}
+        </div>
+      </div>
+      <div class="grid3" style="margin-bottom:14px;">
+        <div class="dz-tile" style="background:var(--primary-dim);"><div class="n" style="color:var(--primary);">${totalA}</div><div class="l">Istighfar</div></div>
+        <div class="dz-tile" style="background:var(--sky-dim);"><div class="n" style="color:var(--sky);">${totalS}</div><div class="l">Subhanallah</div></div>
+        <div class="dz-tile" style="background:var(--warm-dim);"><div class="n" style="color:var(--warm);">${totalT}</div><div class="l">Tahlil</div></div>
+      </div>
+      <button class="btn primary" style="width:100%;margin-bottom:14px;" onclick="startDzikir(true)">🌿 Mulai Dzikir Mandiri 99× (+40 XP)</button>
+    ` : insightsTab===1 ? `
+      <div class="card">
+        <div class="between"><b>Log Pemicu (${filteredTr.length})</b><button class="btn mint sm" onclick="openLogTriggerModal()">+ Catat</button></div>
+        <div class="chips" style="margin-top:8px;">
+          ${["Semua","Urge","Relapse","Auto-Block"].map(f=>`<button class="chip ${triggerFilter===f?'active':''}" onclick="triggerFilter='${f}';render()">${f}</button>`).join('')}
+        </div>
+        ${filteredTr.map(t=>`
+          <div class="item-row" style="flex-direction:column;align-items:flex-start;background:${t.isRelapse?'var(--danger-dim)':'var(--bg)'};">
+            <div class="between" style="width:100%;"><span class="pill ${t.isRelapse?'danger':'primary'}">${t.isRelapse?'Relapse':'Urge / Block'}</span><span style="font-size:10.5px;color:var(--muted);">${fmtDateTime(t.timestamp)}</span></div>
+            <div style="font-weight:700;font-size:13.5px;">${esc(t.trigger)}</div>
+            <div class="sub">${esc(t.note||'')}</div>
+          </div>`).join('') || `<div class="sub">Belum ada catatan pada filter ini.</div>`}
+      </div>
+    ` : `
+      <div class="card">
+        <div class="between"><b>Memory Vault (${(state.memoryVault||[]).length})</b><button class="btn warm sm" onclick="openMemoryModal()">+ Hal Baik</button></div>
+        ${(state.memoryVault||[]).map(m=>`
+          <div class="item-row">
+            <div style="flex:1;"><div style="font-size:10.5px;color:var(--warm);font-weight:700;">${fmtDateTime(m.createdAt)}</div><div>${esc(m.content)}</div></div>
+            <button class="icon-btn" style="width:26px;height:26px;font-size:11px;" onclick="delItem('memoryVault',${m.id})">✕</button>
+          </div>`).join('') || `<div class="sub" style="margin-top:8px;">Simpan 1 hal baik hari ini.</div>`}
+      </div>
+    `}
+  `;
+}
+
+function renderSettings() {
+  const s = state.settings;
+  const meta = state.meta || {};
+  return `
+    <div class="header"><div><h1>Settings & Proteksi PC</h1><div class="sub">Auto-close tab browser, hosts, & sinkron JSON HP</div></div></div>
+    <div class="card">
+      <div class="field"><label>Nama Panggilan</label><input id="setName" type="text" value="${esc(s.userName)}" /></div>
+      <div class="field"><label>Durasi SOS Lockout (menit)</label>
+        <div class="row">${[5,10,15,30].map(m=>`<button class="chip ${s.lockoutDurationMinutes===m?'active':''}" onclick="state.settings.lockoutDurationMinutes=${m};saveState();render()">${m}m</button>`).join('')}</div>
+      </div>
+      <button class="btn primary sm" onclick="state.settings.userName=document.getElementById('setName').value.trim()||'Kawan';saveState();toast('Profil disimpan');render()">Simpan Nama</button>
+    </div>
+
+    <div class="card">
+      <b style="display:block;margin-bottom:8px;">Proteksi Browser Real-Time</b>
+      <div class="between" style="padding:6px 0;"><span style="font-size:13px;">Pantau Judul Tab Browser</span><label class="switch"><input type="checkbox" ${s.pcWatcherEnabled?'checked':''} onchange="state.settings.pcWatcherEnabled=this.checked;saveState()"><span class="slider-sw"></span></label></div>
+      <div class="between" style="padding:6px 0;"><span style="font-size:13px;">Auto-Close Tab (Ctrl+W) & SOS</span><label class="switch"><input type="checkbox" ${s.autoCloseTabEnabled?'checked':''} onchange="state.settings.autoCloseTabEnabled=this.checked;saveState()"><span class="slider-sw"></span></label></div>
+      <div class="between" style="padding:6px 0;"><span style="font-size:13px;">Blokir Mode Incognito / InPrivate</span><label class="switch"><input type="checkbox" ${s.blockIncognito?'checked':''} onchange="state.settings.blockIncognito=this.checked;saveState()"><span class="slider-sw"></span></label></div>
+      <div class="between" style="padding:6px 0;"><span style="font-size:13px;">Anti-Spam Cooldown Dzikir (400ms)</span><label class="switch"><input type="checkbox" ${s.dzikirCooldownEnabled?'checked':''} onchange="state.settings.dzikirCooldownEnabled=this.checked;saveState()"><span class="slider-sw"></span></label></div>
+      <div class="field" style="margin-top:8px;">
+        <label>Kata Kunci Blokir Browser & Porn (1 kata per baris)</label>
+        <textarea id="setKw" rows="4">${esc((s.blockedKeywords||[]).join('\n'))}</textarea>
+      </div>
+      <button class="btn mint sm" onclick="state.settings.blockedKeywords=document.getElementById('setKw').value.split('\n').map(x=>x.trim().toLowerCase()).filter(Boolean);saveState();toast('Kata kunci blokir disimpan!')">Simpan Kata Kunci</button>
+    </div>
+
+    <div class="card">
+      <div class="between"><b>Blokir Level Sistem (hosts Windows)</b><span class="pill ${meta.hostsActive?'primary':'warm'}">${meta.hostsActive?'Aktif':'Nonaktif'}</span></div>
+      <div class="sub" style="margin:6px 0 10px;">Memblokir domain 18+ langsung di seluruh Windows (Chrome, Edge, Brave, Firefox, Incognito). Butuh <b>Run as administrator</b>.</div>
+      <div class="row">
+        <button class="btn primary sm" style="flex:1;" onclick="hostsAction('apply')">Aktifkan Blokir hosts</button>
+        <button class="btn outline sm" style="flex:1;" onclick="hostsAction('remove')">Hapus Blokir</button>
+      </div>
+      <div class="sub" style="margin-top:10px;">Tip DNS Keluarga Windows: Atur DNS ke <b>1.1.1.3</b> / <b>1.0.0.3</b> (Cloudflare Family).</div>
+    </div>
+
+    <div class="card">
+      <b style="display:block;margin-bottom:8px;">Sinkron Backup JSON (HP ↔ PC)</b>
+      <div class="row">
+        <button class="btn mint sm" style="flex:1;" onclick="exportBackup()">Export JSON</button>
+        <label class="btn outline sm" style="flex:1;">Import JSON<input type="file" accept=".json" style="display:none;" onchange="importBackup(this.files[0])"/></label>
+      </div>
+      <div class="sub" style="margin-top:8px;word-break:break-all;">File data lokal: ${esc(meta.dataFile||'')}</div>
+    </div>
+  `;
+}
+
+// ---------- Actions ----------
+async function saveEnergy(val) {
+  const tKey = todayKey();
+  state.energyCheckIns = (state.energyCheckIns||[]).filter(e=>e.dateKey!==tKey);
+  state.energyCheckIns.unshift({ id: Date.now(), dateKey: tKey, energyPercent: val, note: "", createdAt: Date.now() });
+  awardXp("Energy Check-in", 10);
+  await saveState(); toast(`Energy Battery: ${val}% (+10 XP)`); render();
+}
+function openResetModal() {
+  openModal(`<h3>Evaluasi Sebelum Reset Streak</h3>
+    <div class="sub" style="margin-bottom:10px;">Tulis 1 kalimat evaluasi jujur — otomatis masuk ke Trigger Journal.</div>
+    <div class="field"><label>Pemicu utama</label><input id="rstTrig" type="text" placeholder="Misal: begadang, bosan"></div>
+    <div class="field"><label>Gimana besok biar nggak keulang?</label><textarea id="rstNote" rows="2"></textarea></div>
+    <div class="row" style="justify-content:flex-end;">
+      <button class="btn outline sm" onclick="closeModal()">Batal</button>
+      <button class="btn sos sm" onclick="doResetStreak()">Simpan & Reset</button>
+    </div>`);
+}
+async function doResetStreak() {
+  const tr = document.getElementById("rstTrig").value.trim() || "Relapse";
+  const nt = document.getElementById("rstNote").value.trim();
+  if (nt.length < 5) { toast("Isi evaluasi singkat dulu ya."); return; }
+  state.triggerJournal.unshift({ id: Date.now(), trigger: tr, note: nt, isRelapse: true, timestamp: Date.now() });
+  state.settings.streakStartMillis = Date.now();
+  await saveState(); closeModal(); toast("Evaluasi tersimpan. Bangkit lagi mulai detik ini!"); render();
+}
+function openBackdateModal() {
+  const d = new Date(state.settings.streakStartMillis || Date.now());
+  const dStr = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+  const tStr = `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
+  openModal(`<h3>Atur Waktu Awal Bersih</h3>
+    <div class="field"><label>Tanggal Mulai</label><input id="bdDate" type="date" value="${dStr}"></div>
+    <div class="field"><label>Jam Mulai</label><input id="bdTime" type="time" value="${tStr}"></div>
+    <div class="row" style="justify-content:flex-end;">
+      <button class="btn outline sm" onclick="closeModal()">Batal</button>
+      <button class="btn primary sm" onclick="doBackdate()">Simpan</button>
+    </div>`);
+}
+async function doBackdate() {
+  const d = document.getElementById("bdDate").value, t = document.getElementById("bdTime").value || "00:00";
+  const ms = Math.min(Date.now(), new Date(`${d}T${t}:00`).getTime());
+  state.settings.streakStartMillis = ms;
+  await saveState(); closeModal(); toast("Waktu awal diperbarui!"); render();
+}
+function openMemoryModal() {
+  openModal(`<h3>1 Hal Baik Hari Ini</h3>
+    <div class="field"><textarea id="memText" rows="3" placeholder="Apa momen baik atau syukur hari ini?"></textarea></div>
+    <div class="row" style="justify-content:flex-end;">
+      <button class="btn outline sm" onclick="closeModal()">Batal</button>
+      <button class="btn warm sm" onclick="doAddMemory()">Simpan (+15 XP)</button>
+    </div>`);
+}
+async function doAddMemory() {
+  const txt = document.getElementById("memText").value.trim();
+  if (!txt) return;
+  state.memoryVault.unshift({ id: Date.now(), content: txt, photoUri: null, createdAt: Date.now() });
+  awardXp("Memory Vault", 15);
+  await saveState(); closeModal(); toast("Momen baik tersimpan (+15 XP)"); render();
+}
+function showRandomMemory() {
+  const list = state.memoryVault || [];
+  if (!list.length) { toast("Belum ada memori tersimpan."); return; }
+  const m = list[Math.floor(Math.random()*list.length)];
+  openModal(`<h3>✨ Ingat Momen Baik Ini</h3>
+    <div style="font-size:11.5px;color:var(--warm);font-weight:700;margin-bottom:6px;">${fmtDate(m.createdAt)}</div>
+    <div style="font-size:15px;line-height:1.55;margin-bottom:14px;">${esc(m.content)}</div>
+    <button class="btn primary" style="width:100%;" onclick="closeModal()">Terima kasih</button>`);
+}
+function openAddFocusModal() {
+  openModal(`<h3>Tambah Top 3 Focus</h3>
+    <div class="field"><label>Tugas utama</label><input id="fcTitle" type="text"></div>
+    <div class="field"><label>Estimasi menit</label><input id="fcMin" type="number" value="25"></div>
+    <div class="field"><label>Jam mulai (opsional)</label><input id="fcStart" type="time"></div>
+    <div class="row" style="justify-content:flex-end;">
+      <button class="btn outline sm" onclick="closeModal()">Batal</button>
+      <button class="btn primary sm" onclick="doAddFocus()">Simpan</button>
+    </div>`);
+}
+async function doAddFocus() {
+  const title = document.getElementById("fcTitle").value.trim();
+  if (!title) return;
+  state.dailyFocus.push({
+    id: Date.now(), title, estimatedMinutes: Number(document.getElementById("fcMin").value)||25,
+    startTime: document.getElementById("fcStart").value || null, endTime: null,
+    dateKey: todayKey(), isCompleted: false, slotOrder: 0, createdAt: Date.now()
+  });
+  await saveState(); closeModal(); render();
+}
+async function toggleFocus(id) {
+  const t = state.dailyFocus.find(x=>x.id===id); if (!t) return;
+  t.isCompleted = !t.isCompleted;
+  if (t.isCompleted) awardXp("Top 3 Focus Selesai", 40);
+  await saveState(); render();
+}
+function openAddBacklogModal() {
+  openModal(`<h3>Tambah Backlog</h3><div class="field"><input id="blTitle" type="text" placeholder="Judul tugas / ide"></div>
+    <div class="row" style="justify-content:flex-end;"><button class="btn outline sm" onclick="closeModal()">Batal</button>
+    <button class="btn primary sm" onclick="doAddBacklog()">Simpan</button></div>`);
+}
+async function doAddBacklog() {
+  const t = document.getElementById("blTitle").value.trim(); if (!t) return;
+  state.backlog.unshift({ id: Date.now(), title: t, note: "", estimatedMinutes: 25, isDone: false, createdAt: Date.now() });
+  await saveState(); closeModal(); render();
+}
+async function toggleBacklog(id) { const b=state.backlog.find(x=>x.id===id); if(b){ b.isDone=!b.isDone; await saveState(); render(); } }
+function openAddHabitModal() {
+  openModal(`<h3>Tambah Habit Harian</h3><div class="field"><input id="hbTitle" type="text" placeholder="Nama kebiasaan"></div>
+    <div class="row" style="justify-content:flex-end;"><button class="btn outline sm" onclick="closeModal()">Batal</button>
+    <button class="btn primary sm" onclick="doAddHabit()">Simpan</button></div>`);
+}
+async function doAddHabit() {
+  const t = document.getElementById("hbTitle").value.trim(); if (!t) return;
+  state.habits.push({ id: Date.now(), title: t, currentStreak: 0, bestStreak: 0, lastCompletedDate: null, createdAt: Date.now() });
+  await saveState(); closeModal(); render();
+}
+async function toggleHabit(id) {
+  const h = state.habits.find(x=>x.id===id); if (!h) return;
+  const k = todayKey();
+  if (h.lastCompletedDate === k) { h.lastCompletedDate = null; h.currentStreak = Math.max(0,(h.currentStreak||1)-1); }
+  else { h.lastCompletedDate = k; h.currentStreak = (h.currentStreak||0)+1; awardXp("Habit: "+h.title, 20); }
+  await saveState(); render();
+}
+async function addBrain() {
+  const el = document.getElementById("brainIn"); const txt = el.value.trim(); if (!txt) return;
+  state.brainDump.unshift({ id: Date.now(), content: txt, createdAt: Date.now() });
+  el.value = ""; await saveState(); render();
+}
+function openAddCompModal() {
+  openModal(`<h3>Tambah Lomba</h3>
+    <div class="field"><label>Nama Lomba</label><input id="cpName" type="text"></div>
+    <div class="field"><label>Kategori / Penyelenggara</label><input id="cpCat" type="text"></div>
+    <div class="field"><label>Hadiah (opsional)</label><input id="cpPrize" type="text"></div>
+    <div class="field"><label>Self-Reward jika Menang (opsional)</label><input id="cpRew" type="text"></div>
+    <div class="field"><label>Progres (%)</label><input id="cpPct" type="number" min="0" max="100" value="0"></div>
+    <div class="row" style="justify-content:flex-end;"><button class="btn outline sm" onclick="closeModal()">Batal</button>
+    <button class="btn primary sm" onclick="doAddComp()">Simpan</button></div>`);
+}
+async function doAddComp() {
+  const n = document.getElementById("cpName").value.trim(); if (!n) return;
+  state.competitions.unshift({
+    id: Date.now(), name: n, category: document.getElementById("cpCat").value.trim(),
+    prizeInfo: document.getElementById("cpPrize").value.trim() || null,
+    selfReward: document.getElementById("cpRew").value.trim() || null,
+    progressPercent: Math.min(100, Math.max(0, Number(document.getElementById("cpPct").value)||0)),
+    status: lombaTab, isFeePaid: false, checklistJson: "[]", teamNotes: "", evaluation: "", createdAt: Date.now()
+  });
+  awardXp("Tambah Target Lomba", 25);
+  await saveState(); closeModal(); render();
+}
+async function moveComp(id) {
+  const order = ["ACTIVE","WISHLIST","PENDING_RESULT","COMPLETED"];
+  const c = state.competitions.find(x=>x.id===id); if (!c) return;
+  c.status = order[(order.indexOf(c.status)+1)%order.length];
+  await saveState(); render();
+}
+function copyCv(id) {
+  const c = state.competitions.find(x=>x.id===id); if (!c) return;
+  const txt = `• ${c.name}${c.category ? ' ('+c.category+')' : ''}\n  Status: Selesai${c.prizeInfo ? ' | Hadiah: '+c.prizeInfo : ''}`;
+  navigator.clipboard.writeText(txt); toast("Ringkasan CV / LinkedIn disalin!");
+}
+function openLogTriggerModal() {
+  openModal(`<h3>Catat Trigger Journal</h3>
+    <div class="field"><label>Pemicu</label><input id="trName" type="text"></div>
+    <div class="field"><label>Catatan</label><textarea id="trNote" rows="2"></textarea></div>
+    <div class="row" style="justify-content:flex-end;"><button class="btn outline sm" onclick="closeModal()">Batal</button>
+    <button class="btn primary sm" onclick="doLogTrigger()">Simpan (+20 XP)</button></div>`);
+}
+async function doLogTrigger() {
+  const tr = document.getElementById("trName").value.trim(); if (!tr) return;
+  state.triggerJournal.unshift({ id: Date.now(), trigger: tr, note: document.getElementById("trNote").value.trim(), isRelapse: false, timestamp: Date.now() });
+  awardXp("Mencatat & Menahan Urge", 20);
+  await saveState(); closeModal(); render();
+}
+async function delItem(col, id) {
+  state[col] = (state[col]||[]).filter(x=>x.id!==id);
+  await saveState(); render();
+}
+function setFocusPreset(m) {
+  clearInterval(focusInterval); focusRunning = false; focusPaused = false;
+  focusPresetMin = m; focusRemaining = m*60; focusTotal = m*60; render();
+}
+function startStopFocus() {
+  if (!focusRunning) {
+    focusRunning = true; focusPaused = false; focusRemaining = focusPresetMin*60; focusTotal = focusPresetMin*60;
+    focusInterval = setInterval(async () => {
+      if (focusPaused) return;
+      focusRemaining--;
+      const el = document.getElementById("pomTimer"); if (el) el.textContent = fmtMMSS(focusRemaining);
+      if (focusRemaining <= 0) {
+        clearInterval(focusInterval); focusRunning = false;
+        awardXp("Sesi Fokus Selesai", 35); await saveState();
+        playStageChime(); toast("Sesi fokus selesai! (+35 XP)"); render();
+      }
+    }, 1000);
+  } else { focusPaused = !focusPaused; }
+  render();
+}
+function resetFocus() { clearInterval(focusInterval); focusRunning = false; focusPaused = false; focusRemaining = focusPresetMin*60; render(); }
+
+async function hostsAction(act) {
+  const res = await fetch(`/api/hosts/${act}`, { method: "POST" });
+  const data = await res.json();
+  state.meta.hostsActive = data.hostsActive;
+  toast(data.message); render();
+}
+async function exportBackup() {
+  const res = await fetch("/api/export");
+  const blob = new Blob([JSON.stringify(await res.json(), null, 2)], { type: "application/json" });
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "anchor_backup.json"; a.click();
+  toast("Backup JSON diunduh!");
+}
+async function importBackup(file) {
+  if (!file) return;
+  const txt = await file.text();
+  const res = await fetch("/api/import", { method:"POST", headers:{"Content-Type":"application/json"}, body: txt });
+  const data = await res.json();
+  toast(data.message || "Import selesai"); await fetchState();
+}
+
+// ---------- Navigation & Render Loop ----------
+function switchTab(t) { tab = t; render(); window.scrollTo({top:0, behavior:"smooth"}); }
+function renderNav() {
+  const items = [["home","🏠","Home"],["focus","⏱","Focus"],["lomba","🏆","Lomba"],["insights","📊","Insights"],["settings","⚙","Settings"]];
+  document.getElementById("nav").innerHTML = items.map(([k,ic,l])=>`
+    <button class="${tab===k?'active':''}" onclick="switchTab('${k}')"><span>${ic}</span><span class="lbl">${l}</span></button>`).join('');
+}
+function render() {
+  if (!state) return;
+  const app = document.getElementById("app");
+  if (tab==="home") app.innerHTML = renderHome();
+  else if (tab==="focus") app.innerHTML = renderFocus();
+  else if (tab==="lomba") app.innerHTML = renderLomba();
+  else if (tab==="insights") app.innerHTML = renderInsights();
+  else app.innerHTML = renderSettings();
+  renderNav();
+}
+
+// 1-second live tick (timer + poll Python auto-block status)
+setInterval(async () => {
+  if (!state) return;
+  if (tab === "home") {
+    const el = Math.max(0, Date.now() - (state.settings.streakStartMillis || Date.now()));
+    const dEl = document.getElementById("homeDays");
+    if (dEl) {
+      dEl.textContent = Math.floor(el / 86400000);
+      document.getElementById("homeH").textContent = String(Math.floor((el%86400000)/3600000)).padStart(2,'0');
+      document.getElementById("homeM").textContent = String(Math.floor((el%3600000)/60000)).padStart(2,'0');
+      document.getElementById("homeS").textContent = String(Math.floor((el%60000)/1000)).padStart(2,'0');
+    }
+  }
+  if (isLocked()) {
+    const left = Math.max(0, Math.ceil((state.settings.lockoutUntilMillis - Date.now()) / 1000));
+    const cd = document.getElementById("lockCountdown"); if (cd) cd.textContent = fmtMMSS(left);
+    const db = document.getElementById("dzBadge"); if (db && !dzikirState.standalone) db.textContent = "● SOS AKTIF · " + fmtMMSS(left);
+    if (left <= 0) {
+      await fetch("/api/unlock", { method: "POST" });
+      state.settings.lockoutUntilMillis = 0;
+      document.getElementById("lockoutOverlay").classList.remove("show");
+      document.getElementById("dzikirOverlay").classList.remove("show");
+      toast("SOS selesai. Tetap kuat ya!");
+    }
+  } else {
+    // Poll backend every 2s to catch real-time browser auto-block events
+    if (Math.floor(Date.now()/1000) % 2 === 0) {
+      try {
+        const res = await fetch("/api/state");
+        const fresh = await res.json();
+        if (fresh.pcRuntime?.pendingSosDzikir && fresh.settings.lockoutUntilMillis > Date.now()) {
+          state = fresh;
+          dzikirDoneForUntil = 0;
+          startDzikir(false);
+        }
+      } catch {}
+    }
+  }
+}, 1000);
+
+fetchState();
+</script>
+</body>
+</html>

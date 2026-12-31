@@ -25,3 +25,7 @@ keystore.properties
 # OS files
 .DS_Store
 Thumbs.db
+
+# Python cache (Anchor PC)
+__pycache__/
+*.pyc

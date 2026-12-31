@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Share
@@ -98,6 +99,7 @@ fun InsightsScreen(
     onDeleteMemory: (MemoryVaultEntity) -> Unit,
     onSaveCheckpoint: (String, String, String) -> Unit,
     onAddReward: (title: String, targetType: String, targetValue: Int, note: String) -> Unit,
+    onUpdateReward: (id: String, title: String, targetType: String, targetValue: Int, note: String) -> Unit,
     onClaimReward: (String) -> Unit,
     onDeleteReward: (String) -> Unit
 ) {
@@ -108,6 +110,8 @@ fun InsightsScreen(
     var showMemoryDialog by remember { mutableStateOf(false) }
     var showCheckpointDialog by remember { mutableStateOf(false) }
     var showAddRewardDialog by remember { mutableStateOf(false) }
+    var editRewardTarget by remember { mutableStateOf<MilestoneReward?>(null) }
+    var deleteRewardTarget by remember { mutableStateOf<MilestoneReward?>(null) }
     var claimRewardTarget by remember { mutableStateOf<MilestoneReward?>(null) }
     var randomMemory by remember { mutableStateOf<MemoryVaultEntity?>(null) }
     var triggerFilter by remember { mutableStateOf("Semua") }
@@ -328,7 +332,10 @@ fun InsightsScreen(
                                                     color = AnchorColors.TextSecondary
                                                 )
                                             }
-                                            IconButton(onClick = { onDeleteReward(reward.id) }, modifier = Modifier.size(26.dp)) {
+                                            IconButton(onClick = { editRewardTarget = reward }, modifier = Modifier.size(26.dp)) {
+                                                Icon(Icons.Default.Edit, contentDescription = "Edit", modifier = Modifier.size(15.dp), tint = AnchorColors.TextSecondary)
+                                            }
+                                            IconButton(onClick = { deleteRewardTarget = reward }, modifier = Modifier.size(26.dp)) {
                                                 Icon(Icons.Default.Delete, contentDescription = "Hapus", modifier = Modifier.size(15.dp), tint = AnchorColors.TextMuted)
                                             }
                                         }
@@ -706,6 +713,35 @@ fun InsightsScreen(
             onSave = { title, type, targetVal, note ->
                 onAddReward(title, type, targetVal, note)
                 showAddRewardDialog = false
+            }
+        )
+    }
+
+    editRewardTarget?.let { reward ->
+        AddRewardDialog(
+            initial = reward,
+            onDismiss = { editRewardTarget = null },
+            onSave = { title, type, targetVal, note ->
+                onUpdateReward(reward.id, title, type, targetVal, note)
+                editRewardTarget = null
+            }
+        )
+    }
+
+    deleteRewardTarget?.let { reward ->
+        AlertDialog(
+            onDismissRequest = { deleteRewardTarget = null },
+            containerColor = AnchorColors.Surface,
+            title = { Text("Hapus Self-Reward?") },
+            text = { Text("Yakin mau menghapus reward \"${reward.title}\"?") },
+            confirmButton = {
+                TextButton(onClick = {
+                    onDeleteReward(reward.id)
+                    deleteRewardTarget = null
+                }) { Text("Hapus", color = AnchorColors.Danger) }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteRewardTarget = null }) { Text("Batal") }
             }
         )
     }

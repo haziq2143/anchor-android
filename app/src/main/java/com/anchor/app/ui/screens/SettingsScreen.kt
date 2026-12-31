@@ -2,7 +2,10 @@ package com.anchor.app.ui.screens
 
 import android.Manifest
 import android.app.admin.DevicePolicyManager
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -31,9 +34,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -43,7 +44,9 @@ import com.anchor.app.BuildConfig
 import com.anchor.app.data.local.AnchorSettings
 import com.anchor.app.data.local.BlocklistPresets
 import com.anchor.app.data.local.StrictChangeType
+import com.anchor.app.service.AnchorAccessibilityService
 import com.anchor.app.service.AnchorDeviceAdminReceiver
+import com.anchor.app.service.NotificationScheduler
 import com.anchor.app.service.UpdateChecker
 import com.anchor.app.service.UpdateInfo
 import com.anchor.app.service.UsageStatsHelper
@@ -74,7 +77,7 @@ fun SettingsScreen(
     onImportBackup: (Uri) -> Unit
 ) {
     val context = LocalContext.current
-    val clipboard = LocalClipboardManager.current
+    val clipboard = remember { context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager }
     val uiScope = rememberCoroutineScope()
     val voiceManager = remember { VoiceNoteManager(context) }
     DisposableEffect(Unit) { onDispose { voiceManager.release() } }
@@ -658,7 +661,7 @@ fun SettingsScreen(
                 OutlinedButton(
                     onClick = {
                         val code = BlocklistPresets.encodeShareCode(settings.blockedKeywords, settings.blockedPlayStoreKeywords)
-                        clipboard.setText(AnnotatedString(code))
+                        clipboard.setPrimaryClip(ClipData.newPlainText("Anchor Blocklist", code))
                         onShowMessage("Kode daftar blokir disalin! Kirim ke temanmu.")
                     },
                     modifier = Modifier.weight(1f)
@@ -807,7 +810,67 @@ fun SettingsScreen(
             }
         }
 
-        // Permissions Dashboard
+        // Permissions Dashboard + Diagnostics Self-Test Card
+        AnchorCard {
+            val a11yOn = UsageStatsHelper.isAccessibilityEnabled(context)
+            val guardAlive = AnchorAccessibilityService.isRunning
+            val lastBeat = AnchorAccessibilityService.lastConnectedMillis
+            val lastBeatText = if (lastBeat <= 0L) {
+                "Belum ada aktivitas sejak aplikasi dibuka"
+            } else {
+                val secAgo = ((System.currentTimeMillis() - lastBeat) / 1000L).coerceAtLeast(0L)
+                when {
+                    secAgo < 10 -> "Baru saja (${secAgo} dtk lalu)"
+                    secAgo < 60 -> "$secAgo detik lalu"
+                    secAgo < 3600 -> "${secAgo / 60} menit lalu"
+                    else -> "${secAgo / 3600} jam lalu"
+                }
+            }
+            Text("Diagnostik & Tes Proteksi", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "Status Guard: " + when {
+                    a11yOn && guardAlive -> "Aktif ✓"
+                    a11yOn && !guardAlive -> "Tertidur (Zombie) — perlu restart"
+                    else -> "Mati"
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = when {
+                    a11yOn && guardAlive -> AnchorColors.Primary
+                    else -> AnchorColors.Danger
+                }
+            )
+            Text("Aktivitas terakhir penjaga: $lastBeatText", style = MaterialTheme.typography.labelSmall)
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilledTonalButton(
+                    onClick = {
+                        NotificationScheduler.showNotification(
+                            context = context,
+                            id = 9101,
+                            title = "Tes Notifikasi Anchor Berhasil ✓",
+                            body = "Notifikasi peringatan & pengingat di HP ini berfungsi normal.",
+                            channelId = com.anchor.app.AnchorApplication.CHANNEL_ALERTS
+                        )
+                        onShowMessage("Notifikasi tes dikirim! Cek panel notifikasi.")
+                    },
+                    modifier = Modifier.weight(1f)
+                ) { Text("Tes Notifikasi", fontSize = 12.sp) }
+                OutlinedButton(
+                    onClick = {
+                        runCatching { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+                    },
+                    modifier = Modifier.weight(1f)
+                ) { Text("Restart Guard", fontSize = 12.sp) }
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "Tip awet 24 jam (Infinix/Xiaomi/Oppo/Vivo): kunci (gembok) Anchor di Recent Apps & aktifkan Auto-Start / Unrestricted Battery.",
+                style = MaterialTheme.typography.labelSmall
+            )
+        }
+
         AnchorCard {
             Text("Status Izin Sistem", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(8.dp))

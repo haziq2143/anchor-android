@@ -39,13 +39,14 @@ fun rewardUnitLabel(targetType: String): String = when (targetType) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AddRewardDialog(
+    initial: MilestoneReward? = null,
     onDismiss: () -> Unit,
     onSave: (title: String, targetType: String, targetValue: Int, note: String) -> Unit
 ) {
-    var title by remember { mutableStateOf("") }
-    var targetType by remember { mutableStateOf(RewardTargetType.CLEAN_DAYS) }
-    var targetValueText by remember { mutableStateOf("7") }
-    var note by remember { mutableStateOf("") }
+    var title by remember(initial?.id) { mutableStateOf(initial?.title.orEmpty()) }
+    var targetType by remember(initial?.id) { mutableStateOf(initial?.targetType ?: RewardTargetType.CLEAN_DAYS) }
+    var targetValueText by remember(initial?.id) { mutableStateOf((initial?.targetValue ?: 7).toString()) }
+    var note by remember(initial?.id) { mutableStateOf(initial?.note.orEmpty()) }
 
     val quickSuggestions = when (targetType) {
         RewardTargetType.LEVEL -> listOf(3, 5, 10, 15, 20)
@@ -58,7 +59,7 @@ fun AddRewardDialog(
         title = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Default.CardGiftcard, contentDescription = null, tint = AnchorColors.Warm)
-                Text("Tambah Self-Reward")
+                Text(if (initial == null) "Tambah Self-Reward" else "Edit Self-Reward")
             }
         },
         text = {

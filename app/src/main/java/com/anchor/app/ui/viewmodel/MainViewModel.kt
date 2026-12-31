@@ -162,6 +162,33 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         lockoutManager.updateSettings { s ->
             s.copy(milestoneRewards = s.milestoneRewards.filterNot { it.id == rewardId })
         }
+        _statusMessage.value = "Reward dihapus."
+    }
+
+    fun updateMilestoneReward(
+        rewardId: String,
+        title: String,
+        targetType: String,
+        targetValue: Int,
+        note: String
+    ) = viewModelScope.launch {
+        val cleanTitle = title.trim()
+        if (cleanTitle.isEmpty() || targetValue <= 0) return@launch
+        lockoutManager.updateSettings { s ->
+            s.copy(
+                milestoneRewards = s.milestoneRewards.map { r ->
+                    if (r.id == rewardId) {
+                        r.copy(
+                            title = cleanTitle,
+                            targetType = targetType,
+                            targetValue = targetValue,
+                            note = note.trim()
+                        )
+                    } else r
+                }
+            )
+        }
+        _statusMessage.value = "Reward \"$cleanTitle\" diperbarui!"
     }
 
     fun triggerSosLockout(durationMinutes: Int? = null, mode: String = LockoutMode.SOS) = viewModelScope.launch {

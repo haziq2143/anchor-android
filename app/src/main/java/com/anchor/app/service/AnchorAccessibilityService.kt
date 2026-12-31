@@ -430,9 +430,9 @@ class AnchorAccessibilityService : AccessibilityService(), SensorEventListener {
             if (pkg in allowed) {
                 hideShieldOverlay()
             } else {
-                // If Play Store is still open, attempt to cancel any active download
-                if (pkg == "com.android.vending") {
-                    tryCancelPlayStoreDownload(rootInActiveWindow)
+                // If any Play Store / OEM app store is still open, attempt to cancel any active download
+                if (isAppStorePackage(pkg)) {
+                    tryCancelPlayStoreDownload(findWindowRootForPackage(pkg) ?: rootInActiveWindow)
                 }
                 showShieldOverlay(
                     untilMillis = settings.lockoutUntilMillis,
@@ -446,9 +446,21 @@ class AnchorAccessibilityService : AccessibilityService(), SensorEventListener {
 
         // 2. Anti-Bypass Anchor Settings (24/7 toggle OR Night Guard active)
         val nightActive = settings.isNightGuardActive(nowMillis = now)
-        val isSettingsApp = pkg == "com.android.settings" ||
-            pkg == "com.samsung.android.settings" ||
-            pkg == "com.miui.securitycenter"
+        val pkgLower = pkg.lowercase()
+        val isSettingsApp = pkgLower == "com.android.settings" ||
+            pkgLower == "com.samsung.android.settings" ||
+            pkgLower == "com.miui.securitycenter" ||
+            pkgLower == "com.transsion.phonemaster" ||
+            pkgLower == "com.transsion.settings" ||
+            pkgLower == "com.coloros.safecenter" ||
+            pkgLower == "com.oplus.safecenter" ||
+            pkgLower == "com.iqoo.secure" ||
+            pkgLower == "com.vivo.permissionmanager" ||
+            pkgLower == "com.huawei.systemmanager" ||
+            (pkgLower.endsWith(".settings") && pkg != packageName) ||
+            pkgLower.contains("securitycenter") ||
+            pkgLower.contains("safecenter") ||
+            pkgLower.contains("phonemaster")
         if (isSettingsApp && (nightActive || (settings.alwaysProtectAppInfo && settings.nightGuardBypassUntilMillis <= now))) {
             val screenText = collectVisibleText(rootInActiveWindow).lowercase()
             val sensitiveWords = listOf(
@@ -987,17 +999,26 @@ class AnchorAccessibilityService : AccessibilityService(), SensorEventListener {
         return runCatching { URLDecoder.decode(raw, "UTF-8") }.getOrDefault(raw)
     }
 
-    private fun collectEditableText(node: AccessibilityNodeInfo?, depth: Int = 0, maxDepth: Int = 10): String {
-        if (node == null || depth > maxDepth) return ""
-        val sb = StringBuilder()
+    private fun collectEditableText(
+        node: AccessibilityNodeInfo?,
+        depth: Int = 0,
+        maxDepth: Int = 10,
+        sb: StringBuilder = StringBuilder(),
+        visited: IntArray = IntArray(1),
+        maxNodes: Int = 250
+    ): String {
+        if (node == null || depth > maxDepth || sb.length > 2000 || visited[0] >= maxNodes) {
+            return if (depth == 0) sb.toString() else ""
+        }
+        visited[0]++
         if (node.isEditable || node.className?.toString()?.contains("EditText", ignoreCase = true) == true) {
             node.text?.let { sb.append(it).append(' ') }
         }
         for (i in 0 until node.childCount) {
-            sb.append(collectEditableText(node.getChild(i), depth + 1, maxDepth))
-            if (sb.length > 2000) break
+            if (sb.length > 2000 || visited[0] >= maxNodes) break
+            collectEditableText(node.getChild(i), depth + 1, maxDepth, sb, visited, maxNodes)
         }
-        return sb.toString()
+        return if (depth == 0) sb.toString() else ""
     }
 
     private fun forceReturnToLockout(
@@ -1031,10 +1052,14 @@ class AnchorAccessibilityService : AccessibilityService(), SensorEventListener {
         )
         runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                val bgMode = if (Build.VERSION.SDK_INT >= 36) {
+                    ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOW_ALWAYS
+                } else {
+                    @Suppress("DEPRECATION")
+                    ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
+                }
                 val opts = ActivityOptions.makeBasic()
-                    .setPendingIntentBackgroundActivityStartMode(
-                        ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
-                    )
+                    .setPendingIntentBackgroundActivityStartMode(bgMode)
                 pi.send(this, 0, null, null, null, null, opts.toBundle())
             } else {
                 pi.send()

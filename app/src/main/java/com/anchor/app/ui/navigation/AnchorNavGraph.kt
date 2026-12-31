@@ -220,6 +220,7 @@ fun AnchorNavGraph(viewModel: MainViewModel, initialRoute: String? = null) {
                         onDeleteMemory = { viewModel.deleteMemory(it) },
                         onSaveCheckpoint = { w, h, p -> viewModel.saveWeeklyCheckpoint(w, h, p) },
                         onAddReward = { t, type, v, n -> viewModel.addMilestoneReward(t, type, v, n) },
+                        onUpdateReward = { id, t, type, v, n -> viewModel.updateMilestoneReward(id, t, type, v, n) },
                         onClaimReward = { id -> viewModel.claimMilestoneReward(id) },
                         onDeleteReward = { id -> viewModel.deleteMilestoneReward(id) }
                     )

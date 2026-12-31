@@ -220,7 +220,7 @@ class LockoutManager(private val context: Context) {
     val settingsFlow: Flow<AnchorSettings> = context.anchorDataStore.data.map { prefs ->
         val notes = prefs[Keys.SELF_NOTES_JSON]?.let {
             runCatching { json.decodeFromString<List<String>>(it) }.getOrNull()
-        }?.takeIf { it.isNotEmpty() } ?: AnchorSettings.DEFAULT_SELF_NOTES
+        }?.map { it.trim() }?.filter { it.isNotBlank() }?.takeIf { it.isNotEmpty() } ?: AnchorSettings.DEFAULT_SELF_NOTES
 
         val budgets = prefs[Keys.BUDGETS_JSON]?.let {
             runCatching { json.decodeFromString<Map<String, Int>>(it) }.getOrNull()
@@ -228,11 +228,11 @@ class LockoutManager(private val context: Context) {
 
         val keywords = prefs[Keys.BLOCKED_KEYWORDS_JSON]?.let {
             runCatching { json.decodeFromString<List<String>>(it) }.getOrNull()
-        } ?: AnchorSettings.DEFAULT_BLOCKED_KEYWORDS
+        }?.map { it.trim().lowercase() }?.filter { it.isNotBlank() }?.distinct() ?: AnchorSettings.DEFAULT_BLOCKED_KEYWORDS
 
         val playStoreKeywords = prefs[Keys.BLOCKED_PLAYSTORE_JSON]?.let {
             runCatching { json.decodeFromString<List<String>>(it) }.getOrNull()
-        } ?: AnchorSettings.DEFAULT_PLAY_STORE_KEYWORDS
+        }?.map { it.trim().lowercase() }?.filter { it.isNotBlank() }?.distinct() ?: AnchorSettings.DEFAULT_PLAY_STORE_KEYWORDS
 
         AnchorSettings(
             userName = prefs[Keys.USER_NAME] ?: "Kawan",
@@ -342,7 +342,7 @@ class LockoutManager(private val context: Context) {
             prefs[Keys.LOCKOUT_DURATION_MIN] = settings.lockoutDurationMinutes
             if (settings.lovedOnePhotoPath != null) prefs[Keys.PHOTO_PATH] = settings.lovedOnePhotoPath else prefs.remove(Keys.PHOTO_PATH)
             if (settings.voiceNotePath != null) prefs[Keys.VOICE_PATH] = settings.voiceNotePath else prefs.remove(Keys.VOICE_PATH)
-            prefs[Keys.SELF_NOTES_JSON] = json.encodeToString(settings.selfNotes)
+            prefs[Keys.SELF_NOTES_JSON] = json.encodeToString(settings.selfNotes.map { it.trim() }.filter { it.isNotBlank() })
             prefs[Keys.PANIC_SHAKE] = settings.panicShakeEnabled
             prefs[Keys.MINI_QUEST_ENABLED] = settings.miniQuestStepsEnabled
             prefs[Keys.MINI_QUEST_STEPS] = settings.miniQuestStepTarget
@@ -357,8 +357,8 @@ class LockoutManager(private val context: Context) {
             prefs[Keys.FRICTION_DELAY] = settings.frictionDelaySeconds
             prefs[Keys.FRICTION_ENABLED] = settings.frictionEnabled
             prefs[Keys.FRICTION_PASS_MIN] = settings.frictionPassMinutes
-            prefs[Keys.BLOCKED_KEYWORDS_JSON] = json.encodeToString(settings.blockedKeywords)
-            prefs[Keys.BLOCKED_PLAYSTORE_JSON] = json.encodeToString(settings.blockedPlayStoreKeywords)
+            prefs[Keys.BLOCKED_KEYWORDS_JSON] = json.encodeToString(settings.blockedKeywords.map { it.trim().lowercase() }.filter { it.isNotBlank() }.distinct())
+            prefs[Keys.BLOCKED_PLAYSTORE_JSON] = json.encodeToString(settings.blockedPlayStoreKeywords.map { it.trim().lowercase() }.filter { it.isNotBlank() }.distinct())
             prefs[Keys.ALWAYS_PROTECT_APP_INFO] = settings.alwaysProtectAppInfo
             prefs[Keys.DZIKIR_COOLDOWN] = settings.dzikirCooldownEnabled
             prefs[Keys.DZIKIR_SOUND] = settings.dzikirSoundEnabled

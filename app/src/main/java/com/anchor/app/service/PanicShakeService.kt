@@ -34,14 +34,13 @@ class PanicShakeService : Service(), SensorEventListener {
     private var accelerometer: Sensor? = null
 
     private val shakeTimestamps = ArrayDeque<Long>()
-    private var lastTriggerMillis = 0L
 
     override fun onCreate() {
         super.onCreate()
         sensorManager = getSystemService(Context.SENSOR_SERVICE) as SensorManager
         accelerometer = sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
         accelerometer?.let {
-            sensorManager?.registerListener(this, it, SensorManager.SENSOR_DELAY_UI)
+            sensorManager?.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME)
         }
         startForeground(NOTIFICATION_ID, buildNotification())
     }
@@ -68,14 +67,14 @@ class PanicShakeService : Service(), SensorEventListener {
         val now = System.currentTimeMillis()
 
         if (gForce > SHAKE_G_THRESHOLD) {
-            if (shakeTimestamps.isEmpty() || now - shakeTimestamps.last() > 350L) {
+            if (shakeTimestamps.isEmpty() || now - shakeTimestamps.last() > SHAKE_MIN_GAP_MS) {
                 shakeTimestamps.addLast(now)
             }
             while (shakeTimestamps.isNotEmpty() && now - shakeTimestamps.first() > SHAKE_WINDOW_MS) {
                 shakeTimestamps.removeFirst()
             }
-            if (shakeTimestamps.size >= 3 && now - lastTriggerMillis > 10_000L) {
-                lastTriggerMillis = now
+            if (shakeTimestamps.size >= 3 && now - AnchorAccessibilityService.lastGlobalShakeTriggerMillis > 10_000L) {
+                AnchorAccessibilityService.lastGlobalShakeTriggerMillis = now
                 shakeTimestamps.clear()
                 triggerSos()
             }
@@ -90,16 +89,24 @@ class PanicShakeService : Service(), SensorEventListener {
         scope.launch {
             val settings = app.lockoutManager.getSettings()
             if (!settings.panicShakeEnabled) return@launch
+            if (settings.isSosLocked()) return@launch
+            if (AnchorAccessibilityService.triggerSosFromExternal(
+                    title = "Panic Shake SOS",
+                    note = "Dipicu dari goyangan cepat 3x"
+                )
+            ) {
+                return@launch
+            }
             val mins = settings.lockoutDurationMinutes
             val until = System.currentTimeMillis() + mins * 60_000L
-            app.lockoutManager.startSosLockout(mins, mode = LockoutMode.SOS)
+            app.lockoutManager.startSosLockout(mins, mode = LockoutMode.SOS, untilOverrideMillis = until)
             app.repository.logTrigger("Panic Shake SOS", "Dipicu dari goyangan cepat 3x", isRelapse = false)
             val intent = Intent(this@PanicShakeService, LockoutActivity::class.java).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
                 putExtra(LockoutActivity.EXTRA_LOCKOUT_UNTIL, until)
                 putExtra(LockoutActivity.EXTRA_LOCKOUT_MODE, LockoutMode.SOS)
             }
-            startActivity(intent)
+            runCatching { startActivity(intent) }
         }
     }
 
@@ -134,20 +141,25 @@ class PanicShakeService : Service(), SensorEventListener {
 
     companion object {
         private const val NOTIFICATION_ID = 4101
-        private const val SHAKE_G_THRESHOLD = 2.75f
+        private const val SHAKE_G_THRESHOLD = 2.3f
+        private const val SHAKE_MIN_GAP_MS = 280L
         private const val SHAKE_WINDOW_MS = 2_400L
 
         fun start(context: Context) {
-            val intent = Intent(context, PanicShakeService::class.java)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                context.startForegroundService(intent)
-            } else {
-                context.startService(intent)
+            runCatching {
+                val intent = Intent(context, PanicShakeService::class.java)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    context.startForegroundService(intent)
+                } else {
+                    context.startService(intent)
+                }
             }
         }
 
         fun stop(context: Context) {
-            context.stopService(Intent(context, PanicShakeService::class.java))
+            runCatching {
+                context.stopService(Intent(context, PanicShakeService::class.java))
+            }
         }
     }
 }

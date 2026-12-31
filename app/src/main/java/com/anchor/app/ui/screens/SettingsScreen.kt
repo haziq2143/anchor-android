@@ -216,8 +216,9 @@ fun SettingsScreen(
                     modifier = Modifier.weight(1f)
                 )
                 IconButton(onClick = {
-                    if (newQuote.isNotBlank()) {
-                        onUpdateSettings { it.copy(selfNotes = it.selfNotes + newQuote.trim()) }
+                    val trimmed = newQuote.trim()
+                    if (trimmed.isNotEmpty()) {
+                        onUpdateSettings { it.copy(selfNotes = (it.selfNotes + trimmed).filter { n -> n.isNotBlank() }) }
                         newQuote = ""
                     }
                 }) { Icon(Icons.Default.Add, contentDescription = "Tambah", tint = AnchorColors.Primary) }
@@ -347,11 +348,12 @@ fun SettingsScreen(
                 )
                 IconButton(onClick = {
                     val mins = budgetMinutes.toIntOrNull() ?: return@IconButton
-                    if (budgetAppPkg.isNotBlank() && mins > 0) {
+                    val pkg = budgetAppPkg.trim()
+                    if (pkg.isNotEmpty() && mins > 0) {
                         onUpdateSettings {
                             it.copy(
-                                triggerApps = it.triggerApps + budgetAppPkg.trim(),
-                                appDailyBudgets = it.appDailyBudgets + (budgetAppPkg.trim() to mins)
+                                triggerApps = it.triggerApps + pkg,
+                                appDailyBudgets = it.appDailyBudgets + (pkg to mins)
                             )
                         }
                         budgetAppPkg = ""
@@ -383,8 +385,16 @@ fun SettingsScreen(
                     modifier = Modifier.weight(1f)
                 )
                 IconButton(onClick = {
-                    if (newKeyword.isNotBlank()) {
-                        onUpdateSettings { it.copy(blockedKeywords = (it.blockedKeywords + newKeyword.trim().lowercase()).distinct()) }
+                    val items = newKeyword.split(',', '\n')
+                        .map { it.trim().lowercase() }
+                        .filter { it.isNotBlank() }
+                        .distinct()
+                    if (items.isNotEmpty()) {
+                        onUpdateSettings {
+                            it.copy(
+                                blockedKeywords = (it.blockedKeywords.filter { k -> k.isNotBlank() } + items).distinct()
+                            )
+                        }
                         newKeyword = ""
                     }
                 }) { Icon(Icons.Default.Add, contentDescription = "Tambah", tint = AnchorColors.Primary) }
@@ -408,17 +418,21 @@ fun SettingsScreen(
                     modifier = Modifier.weight(1f)
                 )
                 IconButton(onClick = {
-                    if (newPlayStoreKeyword.isNotBlank()) {
+                    val items = newPlayStoreKeyword.split(',', '\n')
+                        .map { it.trim().lowercase() }
+                        .filter { it.isNotBlank() }
+                        .distinct()
+                    if (items.isNotEmpty()) {
                         onUpdateSettings {
                             it.copy(
-                                blockedPlayStoreKeywords = (it.blockedPlayStoreKeywords + newPlayStoreKeyword.trim().lowercase()).distinct()
+                                blockedPlayStoreKeywords = (it.blockedPlayStoreKeywords.filter { k -> k.isNotBlank() } + items).distinct()
                             )
                         }
                         newPlayStoreKeyword = ""
                     }
                 }) { Icon(Icons.Default.Add, contentDescription = "Tambah", tint = AnchorColors.Primary) }
             }
-            settings.blockedPlayStoreKeywords.forEach { kw ->
+            settings.blockedPlayStoreKeywords.filter { it.isNotBlank() }.forEach { kw ->
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("• $kw", style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f))
                     IconButton(

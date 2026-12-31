@@ -8,7 +8,14 @@ import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -34,9 +41,11 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+import java.lang.ref.WeakReference
 import java.net.URLDecoder
+import kotlin.math.sqrt
 
-class AnchorAccessibilityService : AccessibilityService() {
+class AnchorAccessibilityService : AccessibilityService(), SensorEventListener {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -54,6 +63,11 @@ class AnchorAccessibilityService : AccessibilityService() {
     private var shieldReasonText: TextView? = null
     private var frictionOverlay: View? = null
     private var frictionCountdownJob: Job? = null
+
+    private var sensorManager: SensorManager? = null
+    private var accelerometer: Sensor? = null
+    private var shakeRegistered: Boolean = false
+    private val shakeTimestamps = ArrayDeque<Long>()
 
     private val browserPackages = setOf(
         "com.android.chrome",
@@ -168,12 +182,17 @@ class AnchorAccessibilityService : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        instanceRef = WeakReference(this)
         refreshImePackages()
+        sensorManager = getSystemService(SENSOR_SERVICE) as? SensorManager
+        accelerometer = sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
         val app = applicationContext as AnchorApplication
         scope.launch {
             cachedSettings = app.lockoutManager.getSettings()
+            updateShakeSensor(cachedSettings.panicShakeEnabled)
             app.lockoutManager.settingsFlow.collect { s ->
                 cachedSettings = s
+                updateShakeSensor(s.panicShakeEnabled)
                 if (s.isSosLocked()) {
                     refreshImePackages()
                     ensureSosWatchdogRunning()
@@ -181,15 +200,82 @@ class AnchorAccessibilityService : AccessibilityService() {
             }
         }
         isRunning = true
+        PanicShakeService.stop(this)
     }
 
     override fun onDestroy() {
         super.onDestroy()
         isRunning = false
+        if (instanceRef?.get() === this) instanceRef = null
+        updateShakeSensor(false)
         sosWatchdogJob?.cancel()
         hideShieldOverlay()
         hideFrictionOverlay()
         scope.cancel()
+    }
+
+    private fun updateShakeSensor(enabled: Boolean) {
+        val sm = sensorManager ?: return
+        val accel = accelerometer ?: return
+        if (enabled && !shakeRegistered) {
+            runCatching {
+                sm.registerListener(this, accel, SensorManager.SENSOR_DELAY_GAME)
+                shakeRegistered = true
+            }
+        } else if (!enabled && shakeRegistered) {
+            runCatching { sm.unregisterListener(this) }
+            shakeRegistered = false
+            shakeTimestamps.clear()
+        }
+    }
+
+    override fun onSensorChanged(event: SensorEvent?) {
+        event ?: return
+        if (event.sensor.type != Sensor.TYPE_ACCELEROMETER) return
+        val settings = cachedSettings
+        if (!settings.panicShakeEnabled) return
+        val now = System.currentTimeMillis()
+        if (settings.isSosLocked(now)) return
+
+        val x = event.values[0]
+        val y = event.values[1]
+        val z = event.values[2]
+        val gForce = sqrt(x * x + y * y + z * z) / SensorManager.GRAVITY_EARTH
+        if (gForce > SHAKE_G_THRESHOLD) {
+            if (shakeTimestamps.isEmpty() || now - shakeTimestamps.last() > SHAKE_MIN_GAP_MS) {
+                shakeTimestamps.addLast(now)
+            }
+            while (shakeTimestamps.isNotEmpty() && now - shakeTimestamps.first() > SHAKE_WINDOW_MS) {
+                shakeTimestamps.removeFirst()
+            }
+            if (shakeTimestamps.size >= 3 && now - lastGlobalShakeTriggerMillis > 10_000L) {
+                lastGlobalShakeTriggerMillis = now
+                shakeTimestamps.clear()
+                vibrateBrief()
+                triggerAutoBlock(
+                    pkg = packageName,
+                    now = now,
+                    title = "Panic Shake SOS",
+                    note = "Dipicu dari goyangan cepat 3x"
+                )
+            }
+        }
+    }
+
+    override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {
+        // No-op
+    }
+
+    private fun vibrateBrief() {
+        runCatching {
+            val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                (getSystemService(VIBRATOR_MANAGER_SERVICE) as VibratorManager).defaultVibrator
+            } else {
+                @Suppress("DEPRECATION")
+                getSystemService(VIBRATOR_SERVICE) as Vibrator
+            }
+            vibrator.vibrate(VibrationEffect.createOneShot(250L, VibrationEffect.DEFAULT_AMPLITUDE))
+        }
     }
 
     /**
@@ -1032,7 +1118,31 @@ class AnchorAccessibilityService : AccessibilityService() {
     }
 
     companion object {
+        private const val SHAKE_G_THRESHOLD = 2.3f
+        private const val SHAKE_MIN_GAP_MS = 280L
+        private const val SHAKE_WINDOW_MS = 2_400L
+
         @Volatile
         var isRunning: Boolean = false
+
+        @Volatile
+        var lastGlobalShakeTriggerMillis: Long = 0L
+
+        @Volatile
+        private var instanceRef: WeakReference<AnchorAccessibilityService>? = null
+
+        fun triggerSosFromExternal(title: String, note: String): Boolean {
+            val svc = instanceRef?.get() ?: return false
+            val now = System.currentTimeMillis()
+            svc.scope.launch {
+                svc.triggerAutoBlock(
+                    pkg = svc.packageName,
+                    now = now,
+                    title = title,
+                    note = note
+                )
+            }
+            return true
+        }
     }
 }

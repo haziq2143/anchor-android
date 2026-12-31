@@ -10,6 +10,7 @@ import com.anchor.app.data.local.*
 import com.anchor.app.data.repository.AnchorRepository
 import com.anchor.app.service.AmbientSound
 import com.anchor.app.service.AmbientSoundPlayer
+import com.anchor.app.service.AnchorAccessibilityService
 import com.anchor.app.service.NotificationScheduler
 import com.anchor.app.service.PanicShakeService
 import com.anchor.app.service.SafeModeOverlayService
@@ -400,7 +401,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setPanicShakeEnabled(enabled: Boolean) = viewModelScope.launch {
         lockoutManager.updateSettings { it.copy(panicShakeEnabled = enabled) }
-        if (enabled) PanicShakeService.start(app) else PanicShakeService.stop(app)
+        if (enabled && !AnchorAccessibilityService.isRunning) {
+            PanicShakeService.start(app)
+        } else {
+            PanicShakeService.stop(app)
+        }
     }
 
     fun exportBackup(uri: Uri) = viewModelScope.launch {

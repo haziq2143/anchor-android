@@ -58,11 +58,12 @@ private val ANCHOR_TABS = listOf(
 )
 
 @Composable
-fun AnchorNavGraph(viewModel: MainViewModel) {
+fun AnchorNavGraph(viewModel: MainViewModel, initialRoute: String? = null) {
     val navController = rememberNavController()
     val backStack by navController.currentBackStackEntryAsState()
     val currentRoute = backStack?.destination?.route ?: "home"
     val snackbarHostState = remember { SnackbarHostState() }
+    val showBottomBar = currentRoute != "dzikir" && currentRoute != "urge"
 
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val todayFocus by viewModel.todayFocus.collectAsStateWithLifecycle()
@@ -90,14 +91,22 @@ fun AnchorNavGraph(viewModel: MainViewModel) {
     }
 
     val navigateTab: (String) -> Unit = { route ->
-        if (route == "dzikir") {
-            navController.navigate("dzikir")
+        if (route == "dzikir" || route == "urge") {
+            navController.navigate(route) {
+                launchSingleTop = true
+            }
         } else {
             navController.navigate(route) {
                 popUpTo(navController.graph.startDestinationId) { saveState = true }
                 launchSingleTop = true
                 restoreState = true
             }
+        }
+    }
+
+    LaunchedEffect(initialRoute) {
+        if (!initialRoute.isNullOrBlank()) {
+            navigateTab(initialRoute)
         }
     }
 
@@ -112,7 +121,7 @@ fun AnchorNavGraph(viewModel: MainViewModel) {
             snackbarHost = {
                 SnackbarHost(
                     snackbarHostState,
-                    modifier = Modifier.padding(bottom = if (currentRoute != "dzikir") 84.dp else 16.dp)
+                    modifier = Modifier.padding(bottom = if (showBottomBar) 84.dp else 16.dp)
                 )
             }
         ) { innerPadding ->
@@ -121,7 +130,7 @@ fun AnchorNavGraph(viewModel: MainViewModel) {
                 startDestination = "home",
                 modifier = Modifier.padding(
                     top = innerPadding.calculateTopPadding(),
-                    bottom = if (currentRoute != "dzikir") 78.dp else 0.dp
+                    bottom = if (showBottomBar) 78.dp else 0.dp
                 ),
                 enterTransition = { fadeIn(tween(240)) + slideInVertically(tween(240)) { it / 28 } },
                 exitTransition = { fadeOut(tween(160)) }
@@ -225,6 +234,12 @@ fun AnchorNavGraph(viewModel: MainViewModel) {
                         }
                     )
                 }
+                composable("urge") {
+                    UrgeSurfingScreen(
+                        onClose = { navController.popBackStack() },
+                        onCompleted = { viewModel.logUrgeSurfComplete() }
+                    )
+                }
                 composable("settings") {
                     SettingsScreen(
                         settings = settings,
@@ -233,6 +248,10 @@ fun AnchorNavGraph(viewModel: MainViewModel) {
                         onPickVoice = { viewModel.setVoiceNoteFromUri(it) },
                         onSetVoicePath = { viewModel.setVoiceNotePath(it) },
                         onTogglePanicShake = { viewModel.setPanicShakeEnabled(it) },
+                        onRequestStrictChange = { type, value, label -> viewModel.requestStrictChange(type, value, label) },
+                        onCancelStrictChange = { id -> viewModel.cancelStrictChange(id) },
+                        onApplyDueStrictChange = { id -> viewModel.applyDueStrictChange(id) },
+                        onShowMessage = { msg -> viewModel.showMessage(msg) },
                         onExportBackup = { viewModel.exportBackup(it) },
                         onImportBackup = { viewModel.importBackup(it) }
                     )
@@ -241,7 +260,7 @@ fun AnchorNavGraph(viewModel: MainViewModel) {
         }
 
         // Floating Soft-White Pill Bottom Navigation Bar (matching Stitch!)
-        if (currentRoute != "dzikir") {
+        if (showBottomBar) {
             FloatingPillBottomBar(
                 currentRoute = currentRoute,
                 onSelect = navigateTab,

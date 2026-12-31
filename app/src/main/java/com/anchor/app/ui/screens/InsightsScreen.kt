@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -50,6 +51,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.anchor.app.data.local.*
 import com.anchor.app.data.repository.AnchorRepository
+import com.anchor.app.service.ProgressCardExporter
 import com.anchor.app.ui.components.AnchorCard
 import com.anchor.app.ui.components.BreathingGlowOrb
 import com.anchor.app.ui.components.CircularGauge
@@ -192,6 +194,31 @@ fun InsightsScreen(
                         Text("$totalWinDays Hari", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     }
                 }
+            }
+            Spacer(Modifier.height(10.dp))
+            OutlinedButton(
+                onClick = {
+                    val elapsed = (System.currentTimeMillis() - settings.streakStartMillis).coerceAtLeast(0L)
+                    val days = elapsed / 86_400_000L
+                    val hours = (elapsed % 86_400_000L) / 3_600_000L
+                    ProgressCardExporter.shareProgressCard(
+                        context = context,
+                        userName = settings.userName,
+                        cleanDays = days,
+                        cleanHours = hours,
+                        level = level,
+                        totalXp = totalXp,
+                        focusMinutes = totalFocusMinutes,
+                        winDays = totalWinDays,
+                        totalDzikir = totalAstagh + totalSubhan + totalTahlil
+                    )
+                },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(50)
+            ) {
+                Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Bagikan Kartu Progres (PNG)", fontWeight = FontWeight.SemiBold)
             }
         }
         }

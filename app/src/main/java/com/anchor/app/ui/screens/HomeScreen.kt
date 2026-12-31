@@ -316,6 +316,7 @@ fun HomeScreen(
 
         // Action Pills Row: Gradient SOS Hard Lock + Dzikir 99×
         StaggeredReveal(index = 1) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -348,6 +349,28 @@ fun HomeScreen(
                 Spacer(Modifier.width(6.dp))
                 Text("Dzikir 99×", fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1)
             }
+        }
+        Surface(
+            shape = RoundedCornerShape(50),
+            color = AnchorColors.SkyDim,
+            border = BorderStroke(1.dp, AnchorColors.Sky.copy(alpha = 0.25f)),
+            modifier = Modifier.fillMaxWidth().clickable { onNavigateToTab("urge") }
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp), tint = AnchorColors.Sky)
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    "Urge Surfing 5 Menit — Lewati gelombang dorongan",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = AnchorColors.Sky
+                )
+            }
+        }
         }
         }
 

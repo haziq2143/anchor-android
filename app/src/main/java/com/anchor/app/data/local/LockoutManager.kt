@@ -22,6 +22,28 @@ import java.time.LocalTime
 private val Context.anchorDataStore: DataStore<Preferences> by preferencesDataStore(name = "anchor_prefs")
 
 @Serializable
+data class PendingStrictChange(
+    val id: String,
+    val type: String,
+    val value: String = "",
+    val label: String,
+    val executeAfterMillis: Long
+)
+
+object StrictChangeType {
+    const val REMOVE_PLAYSTORE_KW = "REMOVE_PLAYSTORE_KW"
+    const val REMOVE_URL_KW = "REMOVE_URL_KW"
+    const val REMOVE_SELF_NOTE = "REMOVE_SELF_NOTE"
+    const val DISABLE_NIGHT_GUARD = "DISABLE_NIGHT_GUARD"
+    const val DISABLE_PANIC_SHAKE = "DISABLE_PANIC_SHAKE"
+    const val DISABLE_FRICTION = "DISABLE_FRICTION"
+    const val DISABLE_APP_INFO_PROTECT = "DISABLE_APP_INFO_PROTECT"
+    const val DISABLE_STRICT_MODE = "DISABLE_STRICT_MODE"
+    const val GRACE_PERIOD_MS = 2 * 60_000L
+    const val COOLDOWN_MS = 24 * 3_600_000L
+}
+
+@Serializable
 data class AnchorSettings(
     val userName: String = "Kawan",
     val streakStartMillis: Long = System.currentTimeMillis(),
@@ -53,6 +75,11 @@ data class AnchorSettings(
     val blockIncognito: Boolean = true,
     val autoPlayVoiceNote: Boolean = false,
     val hasCompletedOnboarding: Boolean = false,
+    val strictModeEnabled: Boolean = false,
+    val smartAlertEnabled: Boolean = true,
+    val lastSmartAlertDateKey: String = "",
+    val recentAddedTimestamps: Map<String, Long> = emptyMap(),
+    val pendingStrictChanges: List<PendingStrictChange> = emptyList(),
     val nightGuardEnabled: Boolean = true,
     val nightGuardStartHour: Int = 22,
     val nightGuardStartMinute: Int = 0,
@@ -191,6 +218,11 @@ class LockoutManager(private val context: Context) {
         val BLOCK_INCOGNITO = booleanPreferencesKey("block_incognito")
         val AUTO_PLAY_VOICE = booleanPreferencesKey("auto_play_voice_note")
         val ONBOARDING_DONE = booleanPreferencesKey("has_completed_onboarding")
+        val STRICT_MODE = booleanPreferencesKey("strict_mode_enabled")
+        val SMART_ALERT = booleanPreferencesKey("smart_alert_enabled")
+        val LAST_SMART_ALERT_DATE = stringPreferencesKey("last_smart_alert_date")
+        val RECENT_ADDED_JSON = stringPreferencesKey("recent_added_timestamps_json")
+        val PENDING_STRICT_JSON = stringPreferencesKey("pending_strict_changes_json")
         val NIGHT_GUARD_ENABLED = booleanPreferencesKey("night_guard_enabled")
         val NG_START_H = intPreferencesKey("ng_start_h")
         val NG_START_M = intPreferencesKey("ng_start_m")
@@ -234,6 +266,14 @@ class LockoutManager(private val context: Context) {
             runCatching { json.decodeFromString<List<String>>(it) }.getOrNull()
         }?.map { it.trim().lowercase() }?.filter { it.isNotBlank() }?.distinct() ?: AnchorSettings.DEFAULT_PLAY_STORE_KEYWORDS
 
+        val recentAdded = prefs[Keys.RECENT_ADDED_JSON]?.let {
+            runCatching { json.decodeFromString<Map<String, Long>>(it) }.getOrNull()
+        } ?: emptyMap()
+
+        val pendingStrict = prefs[Keys.PENDING_STRICT_JSON]?.let {
+            runCatching { json.decodeFromString<List<PendingStrictChange>>(it) }.getOrNull()
+        } ?: emptyList()
+
         AnchorSettings(
             userName = prefs[Keys.USER_NAME] ?: "Kawan",
             streakStartMillis = prefs[Keys.STREAK_START] ?: System.currentTimeMillis(),
@@ -265,6 +305,11 @@ class LockoutManager(private val context: Context) {
             blockIncognito = prefs[Keys.BLOCK_INCOGNITO] ?: true,
             autoPlayVoiceNote = prefs[Keys.AUTO_PLAY_VOICE] ?: false,
             hasCompletedOnboarding = prefs[Keys.ONBOARDING_DONE] ?: false,
+            strictModeEnabled = prefs[Keys.STRICT_MODE] ?: false,
+            smartAlertEnabled = prefs[Keys.SMART_ALERT] ?: true,
+            lastSmartAlertDateKey = prefs[Keys.LAST_SMART_ALERT_DATE] ?: "",
+            recentAddedTimestamps = recentAdded,
+            pendingStrictChanges = pendingStrict,
             nightGuardEnabled = prefs[Keys.NIGHT_GUARD_ENABLED] ?: true,
             nightGuardStartHour = prefs[Keys.NG_START_H] ?: 22,
             nightGuardStartMinute = prefs[Keys.NG_START_M] ?: 0,
@@ -365,6 +410,12 @@ class LockoutManager(private val context: Context) {
             prefs[Keys.BLOCK_INCOGNITO] = settings.blockIncognito
             prefs[Keys.AUTO_PLAY_VOICE] = settings.autoPlayVoiceNote
             prefs[Keys.ONBOARDING_DONE] = settings.hasCompletedOnboarding
+            prefs[Keys.STRICT_MODE] = settings.strictModeEnabled
+            prefs[Keys.SMART_ALERT] = settings.smartAlertEnabled
+            prefs[Keys.LAST_SMART_ALERT_DATE] = settings.lastSmartAlertDateKey
+            val cutoff = System.currentTimeMillis() - 10 * 60_000L
+            prefs[Keys.RECENT_ADDED_JSON] = json.encodeToString(settings.recentAddedTimestamps.filterValues { it >= cutoff })
+            prefs[Keys.PENDING_STRICT_JSON] = json.encodeToString(settings.pendingStrictChanges)
             prefs[Keys.NIGHT_GUARD_ENABLED] = settings.nightGuardEnabled
             prefs[Keys.NG_START_H] = settings.nightGuardStartHour
             prefs[Keys.NG_START_M] = settings.nightGuardStartMinute

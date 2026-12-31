@@ -7,4 +7,7 @@
     <string name="device_admin_description">Membantu mencegah penghapusan atau penonaktifan aplikasi Anchor secara impulsif saat masa pemulihan dan jam rawan.</string>
     <string name="widget_name">Anchor Streak &amp; SOS</string>
     <string name="widget_description">Menampilkan Clean Streak hari ini dan tombol pintas SOS Hard Lock.</string>
+    <string name="tile_sos_label">Anchor SOS</string>
+    <string name="tile_safe_label">Safe Mode</string>
+    <string name="tile_focus_label">Anchor Fokus</string>
 </resources>

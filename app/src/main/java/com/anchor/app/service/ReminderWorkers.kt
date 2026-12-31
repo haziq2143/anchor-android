@@ -18,6 +18,7 @@ import com.anchor.app.MainActivity
 import com.anchor.app.R
 import com.anchor.app.data.local.CompetitionEntity
 import com.anchor.app.data.local.CompetitionStatus
+import kotlinx.coroutines.launch
 import java.util.Calendar
 import java.util.concurrent.TimeUnit
 
@@ -59,6 +60,15 @@ object NotificationScheduler {
             ExistingPeriodicWorkPolicy.KEEP,
             PeriodicWorkRequestBuilder<BackupReminderWorker>(30, TimeUnit.DAYS)
                 .setInitialDelay(30, TimeUnit.DAYS)
+                .build()
+        )
+
+        // Smart Pre-Emptive Alert (checks hourly locally, sends at most 1x/day 15m before peak urge hour)
+        wm.enqueueUniquePeriodicWork(
+            "anchor_smart_alert",
+            ExistingPeriodicWorkPolicy.KEEP,
+            PeriodicWorkRequestBuilder<SmartAlertWorker>(1, TimeUnit.HOURS)
+                .setInitialDelay(15, TimeUnit.MINUTES)
                 .build()
         )
     }
@@ -259,6 +269,115 @@ class ReminderReceiver : BroadcastReceiver() {
         const val EXTRA_TITLE = "title"
         const val EXTRA_BODY = "body"
         const val EXTRA_ID = "id"
+    }
+}
+
+class SmartAlertWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
+    override suspend fun doWork(): Result {
+        val app = applicationContext as AnchorApplication
+        val settings = app.lockoutManager.getSettings()
+        if (!settings.smartAlertEnabled) return Result.success()
+
+        val nowCal = Calendar.getInstance()
+        val todayKey = "${nowCal.get(Calendar.YEAR)}-${nowCal.get(Calendar.DAY_OF_YEAR)}"
+        if (settings.lastSmartAlertDateKey == todayKey) return Result.success()
+
+        val logs = app.database.triggerJournalDao().getAll()
+        if (logs.size < 3) return Result.success()
+
+        val currentHour = nowCal.get(Calendar.HOUR_OF_DAY)
+        val currentMinute = nowCal.get(Calendar.MINUTE)
+        val nowTotalMin = currentHour * 60 + currentMinute
+
+        // Find peak urge hour across user's local history
+        val hourCounts = IntArray(24)
+        val tempCal = Calendar.getInstance()
+        logs.forEach { entry ->
+            tempCal.timeInMillis = entry.timestamp
+            hourCounts[tempCal.get(Calendar.HOUR_OF_DAY)]++
+        }
+        val peakHour = hourCounts.indices.maxByOrNull { hourCounts[it] } ?: return Result.success()
+        if (hourCounts[peakHour] < 2) return Result.success()
+
+        // Notify ~15-60 min before peakHour (once per day)
+        val peakStartMin = peakHour * 60
+        var diffMin = peakStartMin - nowTotalMin
+        if (diffMin < -10) diffMin += 24 * 60
+        if (diffMin !in 5..75) return Result.success()
+
+        val todayDateStr = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(nowCal.time)
+        val energy = app.database.energyCheckInDao().getAll()
+            .filter { it.dateKey == todayDateStr }
+            .maxByOrNull { it.createdAt }
+        val lowEnergy = (energy?.energyPercent ?: 100) < 40
+        val peakLabel = peakHour.toString().padStart(2, '0') + ":00"
+        val body = if (lowEnergy) {
+            "Energi hari ini lagi rendah (${energy?.energyPercent}%) & biasanya sekitar jam $peakLabel adalah waktu rawanmu. Yuk siap-siap dulu!"
+        } else {
+            "Biasanya sekitar jam $peakLabel adalah waktu rawanmu. Mau dzikir sebentar atau kunci 15 menit sekarang?"
+        }
+
+        val dzikirPi = PendingIntent.getActivity(
+            applicationContext,
+            5011,
+            Intent(applicationContext, MainActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                putExtra(MainActivity.EXTRA_OPEN_ROUTE, "dzikir")
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val lockPi = PendingIntent.getBroadcast(
+            applicationContext,
+            5012,
+            Intent(applicationContext, QuickActionReceiver::class.java).apply {
+                action = QuickActionReceiver.ACTION_LOCK_15M
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val nm = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val n = NotificationCompat.Builder(applicationContext, AnchorApplication.CHANNEL_REMINDERS)
+            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setContentTitle("Peringatan Jam Rawan ($peakLabel)")
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setContentIntent(dzikirPi)
+            .addAction(0, "Dzikir 33×", dzikirPi)
+            .addAction(0, "Kunci 15 Menit", lockPi)
+            .setAutoCancel(true)
+            .build()
+        runCatching { nm.notify(5010, n) }
+
+        app.lockoutManager.updateSettings { it.copy(lastSmartAlertDateKey = todayKey) }
+        return Result.success()
+    }
+}
+
+class QuickActionReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == ACTION_LOCK_15M) {
+            val handled = AnchorAccessibilityService.triggerSosFromExternal(
+                title = "Pre-Emptive Lock (15m)",
+                note = "Dipicu dari tombol cepat peringatan jam rawan"
+            )
+            if (!handled) {
+                val app = context.applicationContext as AnchorApplication
+                val until = System.currentTimeMillis() + 15 * 60_000L
+                val lockIntent = Intent(context, com.anchor.app.ui.screens.LockoutActivity::class.java).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                    putExtra(com.anchor.app.ui.screens.LockoutActivity.EXTRA_LOCKOUT_UNTIL, until)
+                    putExtra(com.anchor.app.ui.screens.LockoutActivity.EXTRA_LOCKOUT_MODE, com.anchor.app.data.local.LockoutMode.SOS)
+                }
+                kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+                    app.lockoutManager.startSosLockout(15, com.anchor.app.data.local.LockoutMode.SOS, until)
+                }
+                runCatching { context.startActivity(lockIntent) }
+            }
+        }
+    }
+
+    companion object {
+        const val ACTION_LOCK_15M = "com.anchor.app.ACTION_LOCK_15M"
     }
 }
 

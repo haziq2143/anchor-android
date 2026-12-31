@@ -107,7 +107,11 @@ class AnchorAccessibilityService : AccessibilityService(), SensorEventListener {
         "com.android.packageinstaller",
         "com.miui.packageinstaller",
         "com.samsung.android.packageinstaller",
-        "com.oplus.packageinstaller"
+        "com.oplus.packageinstaller",
+        "com.coloros.packageinstaller",
+        "com.vivo.packageinstaller",
+        "com.transsion.installer",
+        "com.transsion.packageinstaller"
     )
 
     private val appStorePackages = setOf(
@@ -117,10 +121,33 @@ class AnchorAccessibilityService : AccessibilityService(), SensorEventListener {
         "com.heytap.market",
         "com.oppo.market",
         "com.bbk.appstore",
+        "com.vivo.appstore",
+        "com.huawei.appmarket",
+        "com.hihonor.appmarket",
+        "com.transsnet.store",
+        "com.transsion.palmstore",
+        "com.afmobi.palmstore",
+        "com.transsion.appstore",
         "com.apkpure.aegon",
         "com.uptodown",
         "com.taptap"
     )
+
+    private fun isAppStorePackage(pkg: String): Boolean {
+        if (pkg in appStorePackages) return true
+        val lower = pkg.lowercase()
+        return lower.contains("palmstore") ||
+            lower.contains("appmarket") ||
+            lower.contains("appstore") ||
+            lower.contains("getapps") ||
+            lower.contains("vappstore")
+    }
+
+    private fun isPackageInstallerPackage(pkg: String): Boolean {
+        if (pkg in packageInstallerPackages) return true
+        val lower = pkg.lowercase()
+        return lower.contains("packageinstaller")
+    }
 
     private val browserUrlBarIds = listOf(
         "com.android.chrome:id/url_bar",
@@ -445,7 +472,7 @@ class AnchorAccessibilityService : AccessibilityService(), SensorEventListener {
         // - Blocks instantly when typing a forbidden keyword in the search bar
         // - Blocks search-result / listing / download screens (detecting exact/prefix action labels & metadata)
         // - Still ignores passive recent search-history items when the search box is simply opened & empty!
-        if (pkg in appStorePackages && now - lastAutoBlockMillis > 2_500L) {
+        if (isAppStorePackage(pkg) && now - lastAutoBlockMillis > 2_500L) {
             val allBlockedTerms = (settings.blockedPlayStoreKeywords + settings.blockedKeywords)
                 .map { it.trim().lowercase() }
                 .filter { it.length >= 2 }
@@ -537,7 +564,7 @@ class AnchorAccessibilityService : AccessibilityService(), SensorEventListener {
         }
 
         // 3c. Sideload APK Installer Blocker (checks BOTH lists with deep tree scan)
-        if (pkg in packageInstallerPackages && now - lastAutoBlockMillis > 3_000L) {
+        if (isPackageInstallerPackage(pkg) && now - lastAutoBlockMillis > 3_000L) {
             val allBlockedTerms = (settings.blockedPlayStoreKeywords + settings.blockedKeywords)
                 .map { it.trim().lowercase() }
                 .filter { it.length >= 2 }
@@ -658,7 +685,7 @@ class AnchorAccessibilityService : AccessibilityService(), SensorEventListener {
         lastAutoBlockMillis = now
 
         // 1. Try cancelling any active Play Store / app store download (reads real store window even under overlay!)
-        val isStore = pkg in appStorePackages
+        val isStore = isAppStorePackage(pkg)
         if (isStore) {
             tryCancelPlayStoreDownload(findWindowRootForPackage(pkg) ?: rootInActiveWindow)
             scope.launch {

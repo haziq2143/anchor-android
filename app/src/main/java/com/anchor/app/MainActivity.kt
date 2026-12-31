@@ -30,6 +30,7 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
 
         val app = application as AnchorApplication
+        val openRoute = intent?.getStringExtra(EXTRA_OPEN_ROUTE)
 
         setContent {
             AnchorTheme {
@@ -108,10 +109,19 @@ class MainActivity : FragmentActivity() {
                         )
                     }
                     else -> {
-                        AnchorNavGraph(viewModel = vm)
+                        AnchorNavGraph(viewModel = vm, initialRoute = openRoute)
                     }
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+    }
+
+    companion object {
+        const val EXTRA_OPEN_ROUTE = "open_route"
     }
 }

@@ -117,6 +117,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _statusMessage.value = "Alhamdulillah! 99× dzikir tercatat (+40 XP)"
     }
 
+    fun logUrgeSurfComplete() = viewModelScope.launch {
+        repo.awardXp("Urge Surfing 5 Menit Berhasil", 30)
+        _statusMessage.value = "Hebat! Gelombang urge terlewati (+30 XP)"
+    }
+
     fun triggerSosLockout(durationMinutes: Int? = null, mode: String = LockoutMode.SOS) = viewModelScope.launch {
         val mins = durationMinutes ?: lockoutManager.getSettings().lockoutDurationMinutes
         val until = System.currentTimeMillis() + mins * 60_000L
@@ -406,6 +411,97 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         } else {
             PanicShakeService.stop(app)
         }
+    }
+
+    fun requestStrictChange(type: String, value: String = "", label: String) = viewModelScope.launch {
+        val current = lockoutManager.getSettings()
+        val now = System.currentTimeMillis()
+        // Check 2-minute grace period for freshly added keywords/notes
+        val inGrace = value.isNotBlank() && when (type) {
+            StrictChangeType.REMOVE_PLAYSTORE_KW -> {
+                val ts = current.recentAddedTimestamps["store:$value"] ?: 0L
+                ts > 0L && now - ts < StrictChangeType.GRACE_PERIOD_MS
+            }
+            StrictChangeType.REMOVE_URL_KW -> {
+                val ts = current.recentAddedTimestamps["url:$value"] ?: 0L
+                ts > 0L && now - ts < StrictChangeType.GRACE_PERIOD_MS
+            }
+            StrictChangeType.REMOVE_SELF_NOTE -> {
+                val ts = current.recentAddedTimestamps["note:$value"] ?: 0L
+                ts > 0L && now - ts < StrictChangeType.GRACE_PERIOD_MS
+            }
+            else -> false
+        }
+
+        if (!current.strictModeEnabled || inGrace) {
+            lockoutManager.updateSettings { s -> applyStrictChangeToSettings(s, type, value) }
+            if (type == StrictChangeType.DISABLE_PANIC_SHAKE) PanicShakeService.stop(app)
+            if (inGrace) {
+                _statusMessage.value = "Dihapus langsung (dalam masa tenggang 2 menit)."
+            }
+            return@launch
+        }
+
+        val id = "$type|$value"
+        val existing = current.pendingStrictChanges.any { it.id == id }
+        if (existing) {
+            _statusMessage.value = "Perubahan ini sudah menunggu cooldown 24 jam."
+            return@launch
+        }
+        val pending = PendingStrictChange(
+            id = id,
+            type = type,
+            value = value,
+            label = label,
+            executeAfterMillis = now + StrictChangeType.COOLDOWN_MS
+        )
+        lockoutManager.updateSettings { s ->
+            s.copy(pendingStrictChanges = s.pendingStrictChanges + pending)
+        }
+        _statusMessage.value = "Strict Mode: \"$label\" dijadwalkan menunggu 24 jam."
+    }
+
+    fun cancelStrictChange(id: String) = viewModelScope.launch {
+        lockoutManager.updateSettings { s ->
+            s.copy(pendingStrictChanges = s.pendingStrictChanges.filterNot { it.id == id })
+        }
+        _statusMessage.value = "Perubahan dibatalkan — proteksi tetap aktif!"
+    }
+
+    fun applyDueStrictChange(id: String) = viewModelScope.launch {
+        val current = lockoutManager.getSettings()
+        val change = current.pendingStrictChanges.firstOrNull { it.id == id } ?: return@launch
+        if (System.currentTimeMillis() < change.executeAfterMillis) {
+            _statusMessage.value = "Belum mencapai 24 jam."
+            return@launch
+        }
+        lockoutManager.updateSettings { s ->
+            applyStrictChangeToSettings(
+                s.copy(pendingStrictChanges = s.pendingStrictChanges.filterNot { it.id == id }),
+                change.type,
+                change.value
+            )
+        }
+        if (change.type == StrictChangeType.DISABLE_PANIC_SHAKE) PanicShakeService.stop(app)
+        _statusMessage.value = "Perubahan diterapkan: ${change.label}"
+    }
+
+    private fun applyStrictChangeToSettings(
+        s: AnchorSettings,
+        type: String,
+        value: String
+    ): AnchorSettings = when (type) {
+        StrictChangeType.REMOVE_PLAYSTORE_KW -> s.copy(blockedPlayStoreKeywords = s.blockedPlayStoreKeywords - value)
+        StrictChangeType.REMOVE_URL_KW -> s.copy(blockedKeywords = s.blockedKeywords - value)
+        StrictChangeType.REMOVE_SELF_NOTE -> s.copy(
+            selfNotes = if (s.selfNotes.size > 1) s.selfNotes - value else s.selfNotes
+        )
+        StrictChangeType.DISABLE_NIGHT_GUARD -> s.copy(nightGuardEnabled = false)
+        StrictChangeType.DISABLE_PANIC_SHAKE -> s.copy(panicShakeEnabled = false)
+        StrictChangeType.DISABLE_FRICTION -> s.copy(frictionEnabled = false)
+        StrictChangeType.DISABLE_APP_INFO_PROTECT -> s.copy(alwaysProtectAppInfo = false)
+        StrictChangeType.DISABLE_STRICT_MODE -> s.copy(strictModeEnabled = false, pendingStrictChanges = emptyList())
+        else -> s
     }
 
     fun exportBackup(uri: Uri) = viewModelScope.launch {

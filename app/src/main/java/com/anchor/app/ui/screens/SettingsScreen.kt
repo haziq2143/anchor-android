@@ -12,27 +12,40 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.anchor.app.BuildConfig
 import com.anchor.app.data.local.AnchorSettings
+import com.anchor.app.data.local.BlocklistPresets
+import com.anchor.app.data.local.StrictChangeType
 import com.anchor.app.service.AnchorDeviceAdminReceiver
+import com.anchor.app.service.UpdateChecker
+import com.anchor.app.service.UpdateInfo
 import com.anchor.app.service.UsageStatsHelper
 import com.anchor.app.service.VoiceNoteManager
 import com.anchor.app.ui.components.AnchorCard
@@ -41,8 +54,10 @@ import com.anchor.app.ui.components.SectionHeader
 import com.anchor.app.ui.components.StaggeredReveal
 import com.anchor.app.ui.components.TimePickerField
 import com.anchor.app.ui.theme.AnchorColors
+import kotlinx.coroutines.launch
 import java.io.File
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     settings: AnchorSettings,
@@ -51,12 +66,24 @@ fun SettingsScreen(
     onPickVoice: (Uri) -> Unit,
     onSetVoicePath: (String) -> Unit,
     onTogglePanicShake: (Boolean) -> Unit,
+    onRequestStrictChange: (type: String, value: String, label: String) -> Unit,
+    onCancelStrictChange: (id: String) -> Unit,
+    onApplyDueStrictChange: (id: String) -> Unit,
+    onShowMessage: (String) -> Unit,
     onExportBackup: (Uri) -> Unit,
     onImportBackup: (Uri) -> Unit
 ) {
     val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    val uiScope = rememberCoroutineScope()
     val voiceManager = remember { VoiceNoteManager(context) }
     DisposableEffect(Unit) { onDispose { voiceManager.release() } }
+
+    var isCheckingUpdate by remember { mutableStateOf(false) }
+    var updateInfo by remember { mutableStateOf<UpdateInfo?>(null) }
+    var updateError by remember { mutableStateOf<String?>(null) }
+    var showImportCodeDialog by remember { mutableStateOf(false) }
+    var importCodeDraft by remember { mutableStateOf("") }
 
     var isRecording by remember { mutableStateOf(false) }
     var isPlaying by remember { mutableStateOf(false) }
@@ -106,7 +133,124 @@ fun SettingsScreen(
     ) {
         Column {
             Text("Settings & Proteksi", style = MaterialTheme.typography.headlineLarge)
-            Text("Atur pengaman, whitelist, & media pengingat", style = MaterialTheme.typography.labelMedium)
+            Text("Atur pengaman, whitelist, & media pengingat • v${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.labelMedium)
+        }
+
+        // Strict Mode Pending Cooldown Banner (only shown when items are waiting)
+        if (settings.pendingStrictChanges.isNotEmpty()) {
+            AnchorCard(borderColor = AnchorColors.Warm.copy(alpha = 0.55f)) {
+                Text("Perubahan Menunggu Cooldown (24 Jam)", style = MaterialTheme.typography.titleMedium, color = AnchorColors.Warm)
+                Spacer(Modifier.height(6.dp))
+                val nowMs = System.currentTimeMillis()
+                settings.pendingStrictChanges.forEach { ch ->
+                    val leftMs = (ch.executeAfterMillis - nowMs).coerceAtLeast(0L)
+                    val due = leftMs == 0L
+                    val leftHours = leftMs / 3_600_000L
+                    val leftMins = (leftMs % 3_600_000L) / 60_000L
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = AnchorColors.WarmDim,
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)
+                    ) {
+                        Column(modifier = Modifier.padding(10.dp)) {
+                            Text(ch.label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = AnchorColors.TextPrimary)
+                            Text(
+                                if (due) "Cooldown selesai — siap diterapkan." else "Sisa ${leftHours}j ${leftMins}m",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (due) AnchorColors.Primary else AnchorColors.Warm
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                TextButton(onClick = { onCancelStrictChange(ch.id) }) {
+                                    Text("Batalkan", color = AnchorColors.Primary)
+                                }
+                                if (due) {
+                                    TextButton(onClick = { onApplyDueStrictChange(ch.id) }) {
+                                        Text("Terapkan", color = AnchorColors.Danger)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // In-App GitHub Update Checker Card
+        AnchorCard {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Pembaruan Anchor", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Versi terpasang: v${BuildConfig.VERSION_NAME}",
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                }
+                FilledTonalButton(
+                    onClick = {
+                        if (!isCheckingUpdate) {
+                            isCheckingUpdate = true
+                            updateError = null
+                            uiScope.launch {
+                                UpdateChecker.checkForUpdate(BuildConfig.VERSION_NAME)
+                                    .onSuccess { info -> updateInfo = info }
+                                    .onFailure { err -> updateError = err.message ?: "Gagal cek update" }
+                                isCheckingUpdate = false
+                            }
+                        }
+                    },
+                    enabled = !isCheckingUpdate
+                ) {
+                    Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(if (isCheckingUpdate) "Cek..." else "Cek Update")
+                }
+            }
+            updateError?.let { msg ->
+                Spacer(Modifier.height(6.dp))
+                Text(msg, style = MaterialTheme.typography.labelSmall, color = AnchorColors.Danger)
+            }
+            updateInfo?.let { info ->
+                Spacer(Modifier.height(8.dp))
+                if (info.hasUpdate) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = AnchorColors.PrimaryDim,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                "Update baru tersedia: v${info.latestVersion}",
+                                fontWeight = FontWeight.Bold,
+                                color = AnchorColors.Primary,
+                                fontSize = 13.sp
+                            )
+                            if (info.notes.isNotBlank()) {
+                                Text(info.notes.take(180), style = MaterialTheme.typography.labelSmall, color = AnchorColors.TextSecondary)
+                            }
+                            Button(
+                                onClick = {
+                                    val target = info.apkDownloadUrl ?: info.releaseUrl
+                                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(target))) }
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(50)
+                            ) {
+                                Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(if (info.apkDownloadUrl != null) "Download APK v${info.latestVersion}" else "Buka Halaman Release")
+                            }
+                        }
+                    }
+                } else {
+                    Text("✓ Kamu sudah memakai versi terbaru (v${info.latestVersion}).", style = MaterialTheme.typography.labelSmall, color = AnchorColors.Primary)
+                }
+            }
+            Spacer(Modifier.height(4.dp))
+            Text("Catatan: Internet hanya dipakai saat kamu menekan Cek Update. Semua data & blokir tetap 100% lokal.", style = MaterialTheme.typography.labelSmall)
         }
 
         // Personal Profile & Recovery
@@ -218,7 +362,13 @@ fun SettingsScreen(
                 IconButton(onClick = {
                     val trimmed = newQuote.trim()
                     if (trimmed.isNotEmpty()) {
-                        onUpdateSettings { it.copy(selfNotes = (it.selfNotes + trimmed).filter { n -> n.isNotBlank() }) }
+                        val ts = System.currentTimeMillis()
+                        onUpdateSettings {
+                            it.copy(
+                                selfNotes = (it.selfNotes + trimmed).filter { n -> n.isNotBlank() },
+                                recentAddedTimestamps = it.recentAddedTimestamps + ("note:$trimmed" to ts)
+                            )
+                        }
                         newQuote = ""
                     }
                 }) { Icon(Icons.Default.Add, contentDescription = "Tambah", tint = AnchorColors.Primary) }
@@ -228,7 +378,11 @@ fun SettingsScreen(
                     Text("• $q", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                     if (settings.selfNotes.size > 1) {
                         IconButton(onClick = {
-                            onUpdateSettings { it.copy(selfNotes = it.selfNotes.filterIndexed { i, _ -> i != idx }) }
+                            onRequestStrictChange(
+                                StrictChangeType.REMOVE_SELF_NOTE,
+                                q,
+                                "Hapus kalimat janji"
+                            )
                         }, modifier = Modifier.size(28.dp)) {
                             Icon(Icons.Default.Delete, contentDescription = "Hapus", modifier = Modifier.size(16.dp), tint = AnchorColors.TextMuted)
                         }
@@ -253,14 +407,49 @@ fun SettingsScreen(
                     )
                 }
             }
-            SwitchRow("Panic Shake (Goyang kuat 3x → SOS)", settings.panicShakeEnabled) {
-                onTogglePanicShake(it)
+            SwitchRow("Strict Mode (Cooldown 24j untuk hapus/matikan proteksi)", settings.strictModeEnabled) { enabled ->
+                if (enabled) {
+                    onUpdateSettings { it.copy(strictModeEnabled = true) }
+                    onShowMessage("Strict Mode aktif! Masa tenggang salah ketik: 2 menit.")
+                } else {
+                    onRequestStrictChange(
+                        StrictChangeType.DISABLE_STRICT_MODE,
+                        "",
+                        "Matikan Strict Mode"
+                    )
+                }
+            }
+            Text(
+                "Menambah blokir tetap instan. Kata yang baru ditambah bisa dihapus dalam 2 menit (grace period). Setelah itu, pelemahan proteksi menunggu 24 jam.",
+                style = MaterialTheme.typography.labelSmall
+            )
+            SwitchRow("Smart Alert Jam Rawan (15m sebelum pola puncak)", settings.smartAlertEnabled) { enabled ->
+                onUpdateSettings { it.copy(smartAlertEnabled = enabled) }
+            }
+            SwitchRow("Panic Shake (Goyang kuat 3x → SOS)", settings.panicShakeEnabled) { enabled ->
+                if (enabled) {
+                    onTogglePanicShake(true)
+                } else {
+                    onRequestStrictChange(
+                        StrictChangeType.DISABLE_PANIC_SHAKE,
+                        "",
+                        "Matikan Panic Shake"
+                    )
+                }
             }
             SwitchRow("Mini-Quest 50 Langkah (buka lebih awal)", settings.miniQuestStepsEnabled) { enabled ->
                 onUpdateSettings { it.copy(miniQuestStepsEnabled = enabled) }
             }
             SwitchRow("Proteksi Uninstall / App Info Anchor 24 Jam", settings.alwaysProtectAppInfo) { enabled ->
-                onUpdateSettings { it.copy(alwaysProtectAppInfo = enabled) }
+                if (enabled) {
+                    onUpdateSettings { it.copy(alwaysProtectAppInfo = true) }
+                } else {
+                    onRequestStrictChange(
+                        StrictChangeType.DISABLE_APP_INFO_PROTECT,
+                        "",
+                        "Matikan Proteksi App Info"
+                    )
+                }
             }
             SwitchRow("Anti-Spam Cooldown Dzikir (400ms/ketuk)", settings.dzikirCooldownEnabled) { enabled ->
                 onUpdateSettings { it.copy(dzikirCooldownEnabled = enabled) }
@@ -298,7 +487,15 @@ fun SettingsScreen(
             }
             Spacer(Modifier.height(6.dp))
             SwitchRow("Layar Jeda (Friction) Aplikasi Pemicu", settings.frictionEnabled) { enabled ->
-                onUpdateSettings { it.copy(frictionEnabled = enabled) }
+                if (enabled) {
+                    onUpdateSettings { it.copy(frictionEnabled = true) }
+                } else {
+                    onRequestStrictChange(
+                        StrictChangeType.DISABLE_FRICTION,
+                        "",
+                        "Matikan Friction Screen"
+                    )
+                }
             }
             if (settings.frictionEnabled) {
                 Text("Durasi jeda tunggu:", style = MaterialTheme.typography.labelSmall)
@@ -390,22 +587,99 @@ fun SettingsScreen(
                         .filter { it.isNotBlank() }
                         .distinct()
                     if (items.isNotEmpty()) {
+                        val ts = System.currentTimeMillis()
                         onUpdateSettings {
                             it.copy(
-                                blockedKeywords = (it.blockedKeywords.filter { k -> k.isNotBlank() } + items).distinct()
+                                blockedKeywords = (it.blockedKeywords.filter { k -> k.isNotBlank() } + items).distinct(),
+                                recentAddedTimestamps = it.recentAddedTimestamps + items.associate { k -> "url:$k" to ts }
                             )
                         }
                         newKeyword = ""
                     }
                 }) { Icon(Icons.Default.Add, contentDescription = "Tambah", tint = AnchorColors.Primary) }
             }
-            Text("Aktif: ${settings.blockedKeywords.joinToString(", ")}", style = MaterialTheme.typography.labelSmall)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                settings.blockedKeywords.filter { it.isNotBlank() }.forEach { kw ->
+                    InputChip(
+                        selected = false,
+                        onClick = {
+                            onRequestStrictChange(
+                                StrictChangeType.REMOVE_URL_KW,
+                                kw,
+                                "Hapus blokir URL: $kw"
+                            )
+                        },
+                        label = { Text(kw, fontSize = 11.sp) },
+                        trailingIcon = {
+                            Icon(
+                                Icons.Default.Delete,
+                                contentDescription = "Hapus $kw",
+                                modifier = Modifier.size(13.dp),
+                                tint = AnchorColors.TextMuted
+                            )
+                        }
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(8.dp))
+            Text("Preset Kategori 1-Tap & Kode Berbagi", style = MaterialTheme.typography.labelLarge)
+            Spacer(Modifier.height(4.dp))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                BlocklistPresets.all.forEach { preset ->
+                    AssistChip(
+                        onClick = {
+                            val ts = System.currentTimeMillis()
+                            onUpdateSettings { s ->
+                                val newUrl = (s.blockedKeywords + preset.urlKeywords).distinct()
+                                val newStore = (s.blockedPlayStoreKeywords + preset.storeKeywords).distinct()
+                                val rec = preset.urlKeywords.associate { "url:$it" to ts } +
+                                    preset.storeKeywords.associate { "store:$it" to ts }
+                                s.copy(
+                                    blockedKeywords = newUrl,
+                                    blockedPlayStoreKeywords = newStore,
+                                    recentAddedTimestamps = s.recentAddedTimestamps + rec
+                                )
+                            }
+                            onShowMessage("Preset \"${preset.title}\" ditambahkan!")
+                        },
+                        label = { Text("+ ${preset.title}", fontSize = 11.sp) }
+                    )
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = {
+                        val code = BlocklistPresets.encodeShareCode(settings.blockedKeywords, settings.blockedPlayStoreKeywords)
+                        clipboard.setText(AnnotatedString(code))
+                        onShowMessage("Kode daftar blokir disalin! Kirim ke temanmu.")
+                    },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(14.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Salin Kode", fontSize = 12.sp)
+                }
+                OutlinedButton(
+                    onClick = { showImportCodeDialog = true },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Import Kode", fontSize = 12.sp)
+                }
+            }
 
             HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = AnchorColors.Border)
-            Text("Blokir Pencarian & Install Play Store", style = MaterialTheme.typography.labelLarge)
+            Text("Blokir Pencarian & Install Play Store / OEM Store", style = MaterialTheme.typography.labelLarge)
             Spacer(Modifier.height(4.dp))
             Text(
-                "Saat kata kunci ini diketik/dibuka di Play Store, otomatis langsung masuk ke Dzikir & SOS Lockout.",
+                "Saat kata kunci ini diketik/dibuka di Play Store, Palm Store, atau installer APK, otomatis langsung masuk ke Dzikir & SOS Lockout.",
                 style = MaterialTheme.typography.labelSmall
             )
             Spacer(Modifier.height(6.dp))
@@ -423,9 +697,11 @@ fun SettingsScreen(
                         .filter { it.isNotBlank() }
                         .distinct()
                     if (items.isNotEmpty()) {
+                        val ts = System.currentTimeMillis()
                         onUpdateSettings {
                             it.copy(
-                                blockedPlayStoreKeywords = (it.blockedPlayStoreKeywords.filter { k -> k.isNotBlank() } + items).distinct()
+                                blockedPlayStoreKeywords = (it.blockedPlayStoreKeywords.filter { k -> k.isNotBlank() } + items).distinct(),
+                                recentAddedTimestamps = it.recentAddedTimestamps + items.associate { k -> "store:$k" to ts }
                             )
                         }
                         newPlayStoreKeyword = ""
@@ -437,9 +713,11 @@ fun SettingsScreen(
                     Text("• $kw", style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f))
                     IconButton(
                         onClick = {
-                            onUpdateSettings {
-                                it.copy(blockedPlayStoreKeywords = it.blockedPlayStoreKeywords - kw)
-                            }
+                            onRequestStrictChange(
+                                StrictChangeType.REMOVE_PLAYSTORE_KW,
+                                kw,
+                                "Hapus blokir store: $kw"
+                            )
                         },
                         modifier = Modifier.size(24.dp)
                     ) {
@@ -452,7 +730,15 @@ fun SettingsScreen(
             val startStr = "${settings.nightGuardStartHour.toString().padStart(2, '0')}:${settings.nightGuardStartMinute.toString().padStart(2, '0')}"
             val endStr = "${settings.nightGuardEndHour.toString().padStart(2, '0')}:${settings.nightGuardEndMinute.toString().padStart(2, '0')}"
             SwitchRow("Night Guard (Jam Rawan $startStr–$endStr)", settings.nightGuardEnabled) { enabled ->
-                onUpdateSettings { it.copy(nightGuardEnabled = enabled) }
+                if (enabled) {
+                    onUpdateSettings { it.copy(nightGuardEnabled = true) }
+                } else {
+                    onRequestStrictChange(
+                        StrictChangeType.DISABLE_NIGHT_GUARD,
+                        "",
+                        "Matikan Night Guard"
+                    )
+                }
             }
             Spacer(Modifier.height(6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -607,6 +893,48 @@ fun SettingsScreen(
             selectedPackages = settings.triggerApps,
             onDismiss = { activePicker = null },
             onSave = { set -> onUpdateSettings { it.copy(triggerApps = set) }; activePicker = null }
+        )
+    }
+
+    if (showImportCodeDialog) {
+        AlertDialog(
+            onDismissRequest = { showImportCodeDialog = false },
+            title = { Text("Import Kode Daftar Blokir") },
+            text = {
+                OutlinedTextField(
+                    value = importCodeDraft,
+                    onValueChange = { importCodeDraft = it },
+                    placeholder = { Text("Tempel kode ANCHOR-BLK:...") },
+                    minLines = 3,
+                    maxLines = 5,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    BlocklistPresets.decodeShareCode(importCodeDraft)
+                        .onSuccess { (urls, stores) ->
+                            val ts = System.currentTimeMillis()
+                            onUpdateSettings { s ->
+                                val rec = urls.associate { "url:$it" to ts } + stores.associate { "store:$it" to ts }
+                                s.copy(
+                                    blockedKeywords = (s.blockedKeywords + urls).distinct(),
+                                    blockedPlayStoreKeywords = (s.blockedPlayStoreKeywords + stores).distinct(),
+                                    recentAddedTimestamps = s.recentAddedTimestamps + rec
+                                )
+                            }
+                            onShowMessage("Berhasil import ${urls.size} URL & ${stores.size} kata store!")
+                            importCodeDraft = ""
+                            showImportCodeDialog = false
+                        }
+                        .onFailure { err ->
+                            onShowMessage(err.message ?: "Kode tidak valid.")
+                        }
+                }) { Text("Import") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showImportCodeDialog = false }) { Text("Batal") }
+            }
         )
     }
 }

@@ -355,15 +355,46 @@ class AnchorAccessibilityService : AccessibilityService() {
         }
 
         // 3b. Auto-Trigger Play Store & OEM App Store Blocked App / Search Blocker (checks BOTH lists!)
-        // Surgical check: ignores passive empty search-history dropdown while catching typing,
-        // search results (even if top bar says "Search apps"), app listings, and active downloads.
-        if (pkg in appStorePackages && now - lastAutoBlockMillis > 3_000L) {
+        // - Blocks instantly (0ms) when the user TAPS a forbidden suggestion/card or Install button
+        // - Blocks instantly when typing a forbidden keyword in the search bar
+        // - Blocks search-result / listing / download screens (detecting exact/prefix action labels & metadata)
+        // - Still ignores passive recent search-history items when the search box is simply opened & empty!
+        if (pkg in appStorePackages && now - lastAutoBlockMillis > 2_500L) {
             val allBlockedTerms = (settings.blockedPlayStoreKeywords + settings.blockedKeywords)
                 .map { it.trim().lowercase() }
                 .filter { it.length >= 2 }
                 .distinct()
             if (allBlockedTerms.isNotEmpty()) {
-                val editableText = collectEditableText(rootInActiveWindow, maxDepth = 16).lowercase()
+                val storeRoot = findWindowRootForPackage(pkg) ?: rootInActiveWindow
+
+                // 0) Instant 0ms intercept when tapping a forbidden item (e.g., tapping "michat" in history or "Install MiChat")
+                if (event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) {
+                    val clickedText = buildString {
+                        append(event.text.joinToString(" ")).append(' ')
+                        event.contentDescription?.let { append(it).append(' ') }
+                        event.source?.let { src ->
+                            src.text?.let { append(it).append(' ') }
+                            src.contentDescription?.let { append(it).append(' ') }
+                            src.parent?.let { p ->
+                                append(collectVisibleText(p, depth = 0, maxDepth = 2))
+                            }
+                        }
+                    }.lowercase()
+                    val matchedClick = if (clickedText.isNotBlank()) {
+                        matchKeywordList(clickedText, allBlockedTerms)
+                    } else null
+                    if (matchedClick != null) {
+                        triggerAutoBlock(
+                            pkg = pkg,
+                            now = now,
+                            title = "Auto-Block Store ($matchedClick)",
+                            note = "Percobaan membuka/install \"$matchedClick\" di $pkg langsung dicegah"
+                        )
+                        return
+                    }
+                }
+
+                val editableText = collectEditableText(storeRoot, maxDepth = 20).lowercase()
                 val eventText = if (event.eventType == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED) {
                     event.text.joinToString(" ").lowercase()
                 } else ""
@@ -384,28 +415,27 @@ class AnchorAccessibilityService : AccessibilityService() {
                     return
                 }
 
-                // 2) Detect a real app-listing, search-results, or download screen by checking
-                // for actual Play Store action button nodes (Install/Instal/Cancel/Batal/Uninstall)
-                // or listing metadata — NOT fooled by "Search apps" still sitting in the toolbar.
-                val hasStoreActionButton = hasExactNodeLabel(
-                    rootInActiveWindow,
-                    setOf(
-                        "install", "instal", "download", "unduh",
-                        "cancel", "batal", "batalkan", "uninstall", "uninstal",
-                        "pending", "menunggu", "play", "update"
-                    ),
-                    maxDepth = 16
+                // 2) Detect a real app-listing, search-results, or active-download screen via exact/prefix
+                // action button labels ("Install", "Install MiChat", "Instal", "Batal", "Cancel") OR listing metadata.
+                // Empty search-history dropdowns do NOT have these action labels or listing metadata.
+                val actionKeywords = listOf(
+                    "install", "instal", "download", "unduh",
+                    "cancel", "batal", "batalkan", "uninstall", "uninstal",
+                    "pending", "menunggu"
                 )
-                val visibleText = collectVisibleText(rootInActiveWindow, depth = 0, maxDepth = 16).lowercase()
-                val isAppListing = hasStoreActionButton ||
-                    visibleText.contains("about this app") ||
+                val hasStoreAction = hasMatchingActionNode(storeRoot, actionKeywords, maxDepth = 22)
+                val visibleText = collectVisibleText(storeRoot, depth = 0, maxDepth = 22, maxChars = 12000).lowercase()
+                val hasListingMeta = visibleText.contains("about this app") ||
                     visibleText.contains("tentang aplikasi ini") ||
                     visibleText.contains("ratings and reviews") ||
                     visibleText.contains("rating dan ulasan") ||
                     visibleText.contains("data safety") ||
-                    visibleText.contains("keamanan data")
+                    visibleText.contains("keamanan data") ||
+                    visibleText.contains("star rating") ||
+                    visibleText.contains("reviews") ||
+                    visibleText.contains("ulasan")
 
-                if (isAppListing) {
+                if (hasStoreAction || hasListingMeta) {
                     val matchedPage = matchKeywordList(visibleText, allBlockedTerms)
                     if (matchedPage != null) {
                         triggerAutoBlock(
@@ -541,14 +571,15 @@ class AnchorAccessibilityService : AccessibilityService() {
     private fun triggerAutoBlock(pkg: String, now: Long, title: String, note: String) {
         lastAutoBlockMillis = now
 
-        // 1. Try cancelling any active Play Store / app store download (with retries so late Cancel buttons get clicked!)
-        if (pkg in appStorePackages) {
-            tryCancelPlayStoreDownload(rootInActiveWindow)
+        // 1. Try cancelling any active Play Store / app store download (reads real store window even under overlay!)
+        val isStore = pkg in appStorePackages
+        if (isStore) {
+            tryCancelPlayStoreDownload(findWindowRootForPackage(pkg) ?: rootInActiveWindow)
             scope.launch {
-                delay(450L)
-                tryCancelPlayStoreDownload(rootInActiveWindow)
-                delay(750L)
-                tryCancelPlayStoreDownload(rootInActiveWindow)
+                for (waitMs in listOf(250L, 350L, 500L)) {
+                    delay(waitMs)
+                    tryCancelPlayStoreDownload(findWindowRootForPackage(pkg) ?: rootInActiveWindow)
+                }
             }
         } else if (pkg in browserPackages) {
             performGlobalAction(GLOBAL_ACTION_BACK)
@@ -575,10 +606,13 @@ class AnchorAccessibilityService : AccessibilityService() {
         ensureSosWatchdogRunning()
 
         // 4. Persist to DataStore + Trigger Journal and also try bringing LockoutActivity forward
+        // For app stores, wait briefly behind the 0ms shield so tryCancelPlayStoreDownload can tap Cancel
+        // before LockoutActivity pushes Play Store into the background.
         val app = applicationContext as AnchorApplication
         scope.launch {
             app.lockoutManager.startSosLockout(mins, mode = LockoutMode.SOS, untilOverrideMillis = until)
             app.repository.logTrigger(trigger = title, note = note, isRelapse = false)
+            if (isStore) delay(650L)
             forceReturnToLockout(pkg, System.currentTimeMillis(), bypassThrottle = true, untilOverride = until)
         }
     }
@@ -587,28 +621,38 @@ class AnchorAccessibilityService : AccessibilityService() {
      * Attempts to tap "Cancel" / "Batal" / "Stop" buttons inside Google Play Store when a blocked
      * app download is detected so the download does not continue silently in the background.
      */
-    private fun hasExactNodeLabel(
+    private fun findWindowRootForPackage(targetPkg: String): AccessibilityNodeInfo? {
+        return runCatching {
+            windows?.firstOrNull { it.root?.packageName?.toString() == targetPkg }?.root
+        }.getOrNull()
+    }
+
+    private fun hasMatchingActionNode(
         node: AccessibilityNodeInfo?,
-        labels: Set<String>,
+        prefixes: List<String>,
         depth: Int = 0,
-        maxDepth: Int = 16
+        maxDepth: Int = 22
     ): Boolean {
         if (node == null || depth > maxDepth) return false
         val t = node.text?.toString()?.trim()?.lowercase().orEmpty()
         val d = node.contentDescription?.toString()?.trim()?.lowercase().orEmpty()
-        if (t in labels || d in labels) return true
+        if (t.isNotEmpty() && prefixes.any { t == it || t.startsWith("$it ") }) return true
+        if (d.isNotEmpty() && prefixes.any { d == it || d.startsWith("$it ") }) return true
         for (i in 0 until node.childCount) {
-            if (hasExactNodeLabel(node.getChild(i), labels, depth + 1, maxDepth)) return true
+            if (hasMatchingActionNode(node.getChild(i), prefixes, depth + 1, maxDepth)) return true
         }
         return false
     }
 
     private fun tryCancelPlayStoreDownload(root: AccessibilityNodeInfo?, depth: Int = 0): Boolean {
-        if (root == null || depth > 16) return false
+        if (root == null || depth > 22) return false
         val cancelExact = setOf("cancel", "batal", "batalkan", "stop", "hentikan", "berhenti")
         val text = root.text?.toString()?.trim()?.lowercase().orEmpty()
         val desc = root.contentDescription?.toString()?.trim()?.lowercase().orEmpty()
         val isCancelMatch = text in cancelExact ||
+            text.startsWith("cancel ") ||
+            text.startsWith("batal ") ||
+            text.startsWith("batalkan") ||
             desc in cancelExact ||
             desc.contains("cancel ") ||
             desc.contains("batal ") ||
@@ -616,7 +660,7 @@ class AnchorAccessibilityService : AccessibilityService() {
 
         if (isCancelMatch) {
             var target: AccessibilityNodeInfo? = root
-            repeat(4) {
+            repeat(5) {
                 if (target != null && target!!.isClickable) {
                     return target!!.performAction(AccessibilityNodeInfo.ACTION_CLICK)
                 }
@@ -963,15 +1007,20 @@ class AnchorAccessibilityService : AccessibilityService() {
         return null
     }
 
-    private fun collectVisibleText(node: AccessibilityNodeInfo?, depth: Int = 0, maxDepth: Int = 5): String {
+    private fun collectVisibleText(
+        node: AccessibilityNodeInfo?,
+        depth: Int = 0,
+        maxDepth: Int = 5,
+        maxChars: Int = 6000
+    ): String {
         if (node == null || depth > maxDepth) return ""
         val sb = StringBuilder()
         node.text?.let { sb.append(it).append(' ') }
         node.contentDescription?.let { sb.append(it).append(' ') }
-        if (sb.length > 6000) return sb.toString()
+        if (sb.length > maxChars) return sb.toString()
         for (i in 0 until node.childCount) {
-            sb.append(collectVisibleText(node.getChild(i), depth + 1, maxDepth))
-            if (sb.length > 6000) break
+            sb.append(collectVisibleText(node.getChild(i), depth + 1, maxDepth, maxChars))
+            if (sb.length > maxChars) break
         }
         return sb.toString()
     }

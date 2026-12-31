@@ -55,6 +55,7 @@ class AnchorAccessibilityService : AccessibilityService(), SensorEventListener {
     private var lastInterceptMillis: Long = 0L
     private var lastInterceptPkg: String = ""
     private var lastAutoBlockMillis: Long = 0L
+    private var lastStoreContentScanMillis: Long = 0L
     private var sosWatchdogJob: Job? = null
 
     private var windowManager: WindowManager? = null
@@ -214,20 +215,38 @@ class AnchorAccessibilityService : AccessibilityService(), SensorEventListener {
         sensorManager = getSystemService(SENSOR_SERVICE) as? SensorManager
         accelerometer = sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
         val app = applicationContext as AnchorApplication
+        // Cancel any "Guard disconnected" warning notification now that service is alive
+        runCatching {
+            val nm = getSystemService(NOTIFICATION_SERVICE) as android.app.NotificationManager
+            nm.cancel(GUARD_LOST_NOTIFICATION_ID)
+        }
         scope.launch {
-            cachedSettings = app.lockoutManager.getSettings()
-            updateShakeSensor(cachedSettings.panicShakeEnabled)
-            app.lockoutManager.settingsFlow.collect { s ->
-                cachedSettings = s
-                updateShakeSensor(s.panicShakeEnabled)
-                if (s.isSosLocked()) {
-                    refreshImePackages()
-                    ensureSosWatchdogRunning()
+            while (true) {
+                runCatching {
+                    cachedSettings = app.lockoutManager.getSettings()
+                    updateShakeSensor(cachedSettings.panicShakeEnabled)
+                    app.lockoutManager.settingsFlow.collect { s ->
+                        cachedSettings = s
+                        updateShakeSensor(s.panicShakeEnabled)
+                        if (s.isSosLocked()) {
+                            refreshImePackages()
+                            ensureSosWatchdogRunning()
+                        }
+                    }
                 }
+                delay(2_000L)
             }
         }
         isRunning = true
+        lastConnectedMillis = System.currentTimeMillis()
         PanicShakeService.stop(this)
+    }
+
+    override fun onUnbind(intent: Intent?): Boolean {
+        isRunning = false
+        if (instanceRef?.get() === this) instanceRef = null
+        notifyGuardDisconnectedIfNeeded()
+        return super.onUnbind(intent)
     }
 
     override fun onDestroy() {
@@ -238,7 +257,36 @@ class AnchorAccessibilityService : AccessibilityService(), SensorEventListener {
         sosWatchdogJob?.cancel()
         hideShieldOverlay()
         hideFrictionOverlay()
+        notifyGuardDisconnectedIfNeeded()
         scope.cancel()
+    }
+
+    private fun notifyGuardDisconnectedIfNeeded() {
+        runCatching {
+            if (!cachedSettings.hasCompletedOnboarding) return
+            val openPi = PendingIntent.getActivity(
+                this,
+                GUARD_LOST_NOTIFICATION_ID,
+                Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                },
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val nm = getSystemService(NOTIFICATION_SERVICE) as android.app.NotificationManager
+            val n = androidx.core.app.NotificationCompat.Builder(this, AnchorApplication.CHANNEL_ALERTS)
+                .setSmallIcon(com.anchor.app.R.drawable.ic_launcher_foreground)
+                .setContentTitle("Anchor Guard Terputus!")
+                .setContentText("Layanan penjaga dihentikan sistem HP. Ketuk untuk aktifkan ulang.")
+                .setStyle(
+                    androidx.core.app.NotificationCompat.BigTextStyle()
+                        .bigText("Anchor Guard dihentikan oleh penghemat baterai / sistem HP sehingga blokir Play Store & browser tidak aktif. Ketuk untuk membuka Accessibility dan aktifkan ulang.")
+                )
+                .setPriority(androidx.core.app.NotificationCompat.PRIORITY_HIGH)
+                .setContentIntent(openPi)
+                .setAutoCancel(true)
+                .build()
+            nm.notify(GUARD_LOST_NOTIFICATION_ID, n)
+        }
     }
 
     private fun updateShakeSensor(enabled: Boolean) {
@@ -246,7 +294,9 @@ class AnchorAccessibilityService : AccessibilityService(), SensorEventListener {
         val accel = accelerometer ?: return
         if (enabled && !shakeRegistered) {
             runCatching {
-                sm.registerListener(this, accel, SensorManager.SENSOR_DELAY_GAME)
+                // SENSOR_DELAY_UI (~15Hz) uses ~70% less CPU/battery than GAME (~50Hz),
+                // preventing OEM battery managers (Infinix/Xiaomi/Oppo) from killing the service.
+                sm.registerListener(this, accel, SensorManager.SENSOR_DELAY_UI)
                 shakeRegistered = true
             }
         } else if (!enabled && shakeRegistered) {
@@ -352,7 +402,14 @@ class AnchorAccessibilityService : AccessibilityService(), SensorEventListener {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        runCatching {
+            handleAccessibilityEventSafe(event)
+        }
+    }
+
+    private fun handleAccessibilityEventSafe(event: AccessibilityEvent?) {
         event ?: return
+        lastConnectedMillis = System.currentTimeMillis()
         val pkg = event.packageName?.toString() ?: return
         if (pkg == packageName) {
             hideShieldOverlay()
@@ -531,13 +588,22 @@ class AnchorAccessibilityService : AccessibilityService(), SensorEventListener {
                 // 2) Detect a real app-listing, search-results, or active-download screen via exact/prefix
                 // action button labels ("Install", "Install MiChat", "Instal", "Batal", "Cancel") OR listing metadata.
                 // Empty search-history dropdowns do NOT have these action labels or listing metadata.
+                // Throttle pure content-change full-tree scans to every 220ms so Play Store doesn't choke the binder;
+                // taps (TYPE_VIEW_CLICKED) and typing (TYPE_VIEW_TEXT_CHANGED) stay 0ms instant above!
+                if (event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED &&
+                    now - lastStoreContentScanMillis < 220L
+                ) {
+                    return
+                }
+                lastStoreContentScanMillis = now
+
                 val actionKeywords = listOf(
                     "install", "instal", "download", "unduh",
                     "cancel", "batal", "batalkan", "uninstall", "uninstal",
                     "pending", "menunggu"
                 )
-                val hasStoreAction = hasMatchingActionNode(storeRoot, actionKeywords, maxDepth = 22)
-                val visibleText = collectVisibleText(storeRoot, depth = 0, maxDepth = 22, maxChars = 12000).lowercase()
+                val hasStoreAction = hasMatchingActionNode(storeRoot, actionKeywords, maxDepth = 20)
+                val visibleText = collectVisibleText(storeRoot, depth = 0, maxDepth = 20, maxChars = 10000).lowercase()
                 val hasListingMeta = visibleText.contains("about this app") ||
                     visibleText.contains("tentang aplikasi ini") ||
                     visibleText.contains("ratings and reviews") ||
@@ -744,15 +810,19 @@ class AnchorAccessibilityService : AccessibilityService(), SensorEventListener {
         node: AccessibilityNodeInfo?,
         prefixes: List<String>,
         depth: Int = 0,
-        maxDepth: Int = 22
+        maxDepth: Int = 20,
+        visited: IntArray = IntArray(1),
+        maxNodes: Int = 350
     ): Boolean {
-        if (node == null || depth > maxDepth) return false
+        if (node == null || depth > maxDepth || visited[0] >= maxNodes) return false
+        visited[0]++
         val t = node.text?.toString()?.trim()?.lowercase().orEmpty()
         val d = node.contentDescription?.toString()?.trim()?.lowercase().orEmpty()
         if (t.isNotEmpty() && prefixes.any { t == it || t.startsWith("$it ") }) return true
         if (d.isNotEmpty() && prefixes.any { d == it || d.startsWith("$it ") }) return true
         for (i in 0 until node.childCount) {
-            if (hasMatchingActionNode(node.getChild(i), prefixes, depth + 1, maxDepth)) return true
+            if (visited[0] >= maxNodes) break
+            if (hasMatchingActionNode(node.getChild(i), prefixes, depth + 1, maxDepth, visited, maxNodes)) return true
         }
         return false
     }
@@ -1124,18 +1194,22 @@ class AnchorAccessibilityService : AccessibilityService(), SensorEventListener {
         node: AccessibilityNodeInfo?,
         depth: Int = 0,
         maxDepth: Int = 5,
-        maxChars: Int = 6000
+        maxChars: Int = 6000,
+        sb: StringBuilder = StringBuilder(),
+        visited: IntArray = IntArray(1),
+        maxNodes: Int = 350
     ): String {
-        if (node == null || depth > maxDepth) return ""
-        val sb = StringBuilder()
+        if (node == null || depth > maxDepth || sb.length > maxChars || visited[0] >= maxNodes) {
+            return if (depth == 0) sb.toString() else ""
+        }
+        visited[0]++
         node.text?.let { sb.append(it).append(' ') }
         node.contentDescription?.let { sb.append(it).append(' ') }
-        if (sb.length > maxChars) return sb.toString()
         for (i in 0 until node.childCount) {
-            sb.append(collectVisibleText(node.getChild(i), depth + 1, maxDepth, maxChars))
-            if (sb.length > maxChars) break
+            if (sb.length > maxChars || visited[0] >= maxNodes) break
+            collectVisibleText(node.getChild(i), depth + 1, maxDepth, maxChars, sb, visited, maxNodes)
         }
-        return sb.toString()
+        return if (depth == 0) sb.toString() else ""
     }
 
     private fun isLauncherPackage(pkg: String): Boolean {
@@ -1145,12 +1219,16 @@ class AnchorAccessibilityService : AccessibilityService(), SensorEventListener {
     }
 
     companion object {
+        const val GUARD_LOST_NOTIFICATION_ID = 4199
         private const val SHAKE_G_THRESHOLD = 2.3f
         private const val SHAKE_MIN_GAP_MS = 280L
         private const val SHAKE_WINDOW_MS = 2_400L
 
         @Volatile
         var isRunning: Boolean = false
+
+        @Volatile
+        var lastConnectedMillis: Long = 0L
 
         @Volatile
         var lastGlobalShakeTriggerMillis: Long = 0L

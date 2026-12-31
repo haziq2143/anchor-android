@@ -71,6 +71,15 @@ object NotificationScheduler {
                 .setInitialDelay(15, TimeUnit.MINUTES)
                 .build()
         )
+
+        // Guard Health Check (every 15m): detects if OEM battery saver killed or froze Accessibility
+        wm.enqueueUniquePeriodicWork(
+            "anchor_guard_health",
+            ExistingPeriodicWorkPolicy.KEEP,
+            PeriodicWorkRequestBuilder<GuardHealthWorker>(15, TimeUnit.MINUTES)
+                .setInitialDelay(15, TimeUnit.MINUTES)
+                .build()
+        )
     }
 
     fun scheduleCompetitionReminders(context: Context, comp: CompetitionEntity) {
@@ -378,6 +387,54 @@ class QuickActionReceiver : BroadcastReceiver() {
 
     companion object {
         const val ACTION_LOCK_15M = "com.anchor.app.ACTION_LOCK_15M"
+    }
+}
+
+class GuardHealthWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
+    override suspend fun doWork(): Result {
+        val app = applicationContext as AnchorApplication
+        val settings = app.lockoutManager.getSettings()
+        if (!settings.hasCompletedOnboarding) return Result.success()
+
+        val nm = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val a11yEnabled = UsageStatsHelper.isAccessibilityEnabled(applicationContext)
+        val alive = AnchorAccessibilityService.isRunning
+
+        if (a11yEnabled && alive) {
+            nm.cancel(AnchorAccessibilityService.GUARD_LOST_NOTIFICATION_ID)
+            return Result.success()
+        }
+
+        val title = if (a11yEnabled && !alive) {
+            "Anchor Guard Tertidur (Perlu Restart)"
+        } else {
+            "Anchor Guard Sedang Mati!"
+        }
+        val body = if (a11yEnabled && !alive) {
+            "Sistem HP menghentikan proses Anchor di latar belakang meski saklar masih ON. Buka Accessibility, matikan lalu nyalakan ulang Anchor Guard Service."
+        } else {
+            "Blokir Play Store, browser, & Panic Shake tidak aktif karena Accessibility mati. Ketuk untuk mengaktifkan ulang."
+        }
+
+        val openPi = PendingIntent.getActivity(
+            applicationContext,
+            AnchorAccessibilityService.GUARD_LOST_NOTIFICATION_ID,
+            Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val n = NotificationCompat.Builder(applicationContext, AnchorApplication.CHANNEL_ALERTS)
+            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setContentIntent(openPi)
+            .setAutoCancel(true)
+            .build()
+        runCatching { nm.notify(AnchorAccessibilityService.GUARD_LOST_NOTIFICATION_ID, n) }
+        return Result.success()
     }
 }
 

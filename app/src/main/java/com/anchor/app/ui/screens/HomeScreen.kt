@@ -46,6 +46,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.anchor.app.service.AnchorAccessibilityService
+import com.anchor.app.service.UsageStatsHelper
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -135,6 +140,28 @@ fun HomeScreen(
     var claimRewardTarget by remember { mutableStateOf<MilestoneReward?>(null) }
     var randomMemory by remember { mutableStateOf<MemoryVaultEntity?>(null) }
 
+    // Live Guard Health check (refreshes every time user returns from Accessibility settings!)
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var a11yEnabled by remember { mutableStateOf(UsageStatsHelper.isAccessibilityEnabled(context)) }
+    var guardAlive by remember { mutableStateOf(AnchorAccessibilityService.isRunning) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                a11yEnabled = UsageStatsHelper.isAccessibilityEnabled(context)
+                guardAlive = AnchorAccessibilityService.isRunning
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(2_000L)
+            a11yEnabled = UsageStatsHelper.isAccessibilityEnabled(context)
+            guardAlive = AnchorAccessibilityService.isRunning
+        }
+    }
+
     val scroll = rememberScrollState()
     val isNightGuardNow = settings.isNightGuardActive(nowMillis = nowMillis)
 
@@ -195,6 +222,53 @@ fun HomeScreen(
                             fontWeight = FontWeight.SemiBold,
                             color = AnchorColors.TextPrimary
                         )
+                    }
+                }
+            }
+        }
+
+        // Guard Health Warning Banner (catches BOTH disabled & OEM-killed zombie Accessibility states!)
+        if (!a11yEnabled || !guardAlive) {
+            val isZombie = a11yEnabled && !guardAlive
+            AnchorCard(
+                cornerRadius = 20.dp,
+                containerColor = AnchorColors.DangerDim,
+                borderColor = AnchorColors.Danger.copy(alpha = 0.4f)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            if (isZombie) "Anchor Guard Tertidur!" else "Anchor Guard Belum Aktif",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = AnchorColors.Danger,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            if (isZombie) {
+                                "HP mematikan layanan di belakang layar. Matikan lalu nyalakan ulang Anchor Guard Service di Accessibility."
+                            } else {
+                                "Blokir Play Store, browser & Panic Shake belum berjalan sebelum Accessibility aktif."
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = AnchorColors.TextPrimary
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Button(
+                        onClick = {
+                            runCatching {
+                                context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = AnchorColors.Danger),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        shape = RoundedCornerShape(50)
+                    ) {
+                        Text(if (isZombie) "Restart" else "Aktifkan", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White)
                     }
                 }
             }

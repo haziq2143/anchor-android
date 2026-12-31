@@ -43,6 +43,23 @@ object StrictChangeType {
     const val COOLDOWN_MS = 24 * 3_600_000L
 }
 
+object RewardTargetType {
+    const val CLEAN_DAYS = "CLEAN_DAYS"
+    const val LEVEL = "LEVEL"
+    const val DZIKIR = "DZIKIR"
+}
+
+@Serializable
+data class MilestoneReward(
+    val id: String,
+    val title: String,
+    val targetType: String = RewardTargetType.CLEAN_DAYS,
+    val targetValue: Int,
+    val note: String = "",
+    val isClaimed: Boolean = false,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
 @Serializable
 data class AnchorSettings(
     val userName: String = "Kawan",
@@ -80,6 +97,7 @@ data class AnchorSettings(
     val lastSmartAlertDateKey: String = "",
     val recentAddedTimestamps: Map<String, Long> = emptyMap(),
     val pendingStrictChanges: List<PendingStrictChange> = emptyList(),
+    val milestoneRewards: List<MilestoneReward> = emptyList(),
     val nightGuardEnabled: Boolean = true,
     val nightGuardStartHour: Int = 22,
     val nightGuardStartMinute: Int = 0,
@@ -223,6 +241,7 @@ class LockoutManager(private val context: Context) {
         val LAST_SMART_ALERT_DATE = stringPreferencesKey("last_smart_alert_date")
         val RECENT_ADDED_JSON = stringPreferencesKey("recent_added_timestamps_json")
         val PENDING_STRICT_JSON = stringPreferencesKey("pending_strict_changes_json")
+        val MILESTONE_REWARDS_JSON = stringPreferencesKey("milestone_rewards_json")
         val NIGHT_GUARD_ENABLED = booleanPreferencesKey("night_guard_enabled")
         val NG_START_H = intPreferencesKey("ng_start_h")
         val NG_START_M = intPreferencesKey("ng_start_m")
@@ -274,6 +293,10 @@ class LockoutManager(private val context: Context) {
             runCatching { json.decodeFromString<List<PendingStrictChange>>(it) }.getOrNull()
         } ?: emptyList()
 
+        val milestoneRewards = prefs[Keys.MILESTONE_REWARDS_JSON]?.let {
+            runCatching { json.decodeFromString<List<MilestoneReward>>(it) }.getOrNull()
+        } ?: emptyList()
+
         AnchorSettings(
             userName = prefs[Keys.USER_NAME] ?: "Kawan",
             streakStartMillis = prefs[Keys.STREAK_START] ?: System.currentTimeMillis(),
@@ -310,6 +333,7 @@ class LockoutManager(private val context: Context) {
             lastSmartAlertDateKey = prefs[Keys.LAST_SMART_ALERT_DATE] ?: "",
             recentAddedTimestamps = recentAdded,
             pendingStrictChanges = pendingStrict,
+            milestoneRewards = milestoneRewards,
             nightGuardEnabled = prefs[Keys.NIGHT_GUARD_ENABLED] ?: true,
             nightGuardStartHour = prefs[Keys.NG_START_H] ?: 22,
             nightGuardStartMinute = prefs[Keys.NG_START_M] ?: 0,
@@ -416,6 +440,7 @@ class LockoutManager(private val context: Context) {
             val cutoff = System.currentTimeMillis() - 10 * 60_000L
             prefs[Keys.RECENT_ADDED_JSON] = json.encodeToString(settings.recentAddedTimestamps.filterValues { it >= cutoff })
             prefs[Keys.PENDING_STRICT_JSON] = json.encodeToString(settings.pendingStrictChanges)
+            prefs[Keys.MILESTONE_REWARDS_JSON] = json.encodeToString(settings.milestoneRewards)
             prefs[Keys.NIGHT_GUARD_ENABLED] = settings.nightGuardEnabled
             prefs[Keys.NG_START_H] = settings.nightGuardStartHour
             prefs[Keys.NG_START_M] = settings.nightGuardStartMinute

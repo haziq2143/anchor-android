@@ -28,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.EmojiEvents
@@ -54,17 +55,22 @@ import com.anchor.app.data.local.AnchorSettings
 import com.anchor.app.data.local.DailyFocusEntity
 import com.anchor.app.data.local.EnergyCheckInEntity
 import com.anchor.app.data.local.MemoryVaultEntity
+import com.anchor.app.data.local.MilestoneReward
 import com.anchor.app.data.repository.AnchorRepository
+import com.anchor.app.ui.components.AddRewardDialog
 import com.anchor.app.ui.components.AnchorCard
 import com.anchor.app.ui.components.AnimatedCheckCircle
 import com.anchor.app.ui.components.AnimatedDigitTile
 import com.anchor.app.ui.components.BreathingGlowOrb
 import com.anchor.app.ui.components.CircularGauge
+import com.anchor.app.ui.components.ClaimRewardDialog
 import com.anchor.app.ui.components.DatePickerField
 import com.anchor.app.ui.components.StaggeredReveal
 import com.anchor.app.ui.components.TimePickerField
 import com.anchor.app.ui.components.formatDate
 import com.anchor.app.ui.components.formatRupiah
+import com.anchor.app.ui.components.rewardCurrentValue
+import com.anchor.app.ui.components.rewardUnitLabel
 import com.anchor.app.ui.theme.AnchorColors
 import kotlinx.coroutines.delay
 import java.net.URLEncoder
@@ -80,12 +86,15 @@ fun HomeScreen(
     todayFocus: List<DailyFocusEntity>,
     memories: List<MemoryVaultEntity>,
     totalXp: Int,
+    totalDzikir: Int,
     onSaveEnergy: (Int) -> Unit,
     onTriggerSos: () -> Unit,
     onToggleSafeMode: (Boolean) -> Unit,
     onResetStreak: (String, String) -> Unit,
     onUpdateStreakStart: (Long) -> Unit,
     onAddMemory: (String, Uri?) -> Unit,
+    onAddReward: (title: String, targetType: String, targetValue: Int, note: String) -> Unit,
+    onClaimReward: (String) -> Unit,
     onToggleFocus: (DailyFocusEntity) -> Unit,
     onNavigateToTab: (String) -> Unit
 ) {
@@ -122,6 +131,8 @@ fun HomeScreen(
     var showResetDialog by remember { mutableStateOf(false) }
     var showBackdateDialog by remember { mutableStateOf(false) }
     var showMemoryDialog by remember { mutableStateOf(false) }
+    var showAddRewardDialog by remember { mutableStateOf(false) }
+    var claimRewardTarget by remember { mutableStateOf<MilestoneReward?>(null) }
     var randomMemory by remember { mutableStateOf<MemoryVaultEntity?>(null) }
 
     val scroll = rememberScrollState()
@@ -556,6 +567,79 @@ fun HomeScreen(
         }
         }
 
+        // Self-Reward Target Card (shows nearest unclaimed reward or quick add!)
+        StaggeredReveal(index = 4) {
+            val unclaimedRewards = settings.milestoneRewards.filter { !it.isClaimed }
+            val readyReward = unclaimedRewards.firstOrNull { r ->
+                rewardCurrentValue(r, cleanDays.toInt(), level, totalDzikir) >= r.targetValue
+            }
+            val featuredReward = readyReward ?: unclaimedRewards.minByOrNull { r ->
+                val cur = rewardCurrentValue(r, cleanDays.toInt(), level, totalDzikir)
+                (1f - (cur.toFloat() / r.targetValue.coerceAtLeast(1).toFloat())).coerceAtLeast(0f)
+            }
+            AnchorCard(
+                cornerRadius = 24.dp,
+                containerColor = if (readyReward != null) AnchorColors.WarmDim else AnchorColors.Surface,
+                borderColor = if (readyReward != null) AnchorColors.Warm.copy(alpha = 0.55f) else AnchorColors.Border
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Default.CardGiftcard, contentDescription = null, tint = AnchorColors.Warm, modifier = Modifier.size(20.dp))
+                        Column {
+                            Text(
+                                if (featuredReward == null) "Self-Reward Target"
+                                else if (readyReward != null) "Reward Siap Diklaim!"
+                                else "Reward: ${featuredReward.title}",
+                                style = MaterialTheme.typography.titleMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                if (featuredReward == null) "Bikin hadiah sendiri saat capai target"
+                                else {
+                                    val cur = rewardCurrentValue(featuredReward, cleanDays.toInt(), level, totalDzikir)
+                                    "$cur / ${featuredReward.targetValue} ${rewardUnitLabel(featuredReward.targetType)}"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (readyReward != null) AnchorColors.Warm else AnchorColors.TextSecondary
+                            )
+                        }
+                    }
+                    if (readyReward != null) {
+                        Button(
+                            onClick = { claimRewardTarget = readyReward },
+                            colors = ButtonDefaults.buttonColors(containerColor = AnchorColors.Warm),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                            shape = RoundedCornerShape(50)
+                        ) { Text("Klaim!", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White) }
+                    } else {
+                        TextButton(onClick = { showAddRewardDialog = true }) {
+                            Text("+ Target", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = AnchorColors.Warm)
+                        }
+                    }
+                }
+                if (featuredReward != null) {
+                    val cur = rewardCurrentValue(featuredReward, cleanDays.toInt(), level, totalDzikir)
+                    val pct = (cur.toFloat() / featuredReward.targetValue.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
+                    Spacer(Modifier.height(8.dp))
+                    LinearProgressIndicator(
+                        progress = { pct },
+                        modifier = Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(50)),
+                        color = AnchorColors.Warm,
+                        trackColor = AnchorColors.WarmDim
+                    )
+                }
+            }
+        }
+
         // Warm Cream Memory Vault Card
         StaggeredReveal(index = 4) {
         AnchorCard(
@@ -795,6 +879,27 @@ fun HomeScreen(
                 }
             },
             confirmButton = { Button(onClick = { randomMemory = null }) { Text("Terima kasih") } }
+        )
+    }
+
+    if (showAddRewardDialog) {
+        AddRewardDialog(
+            onDismiss = { showAddRewardDialog = false },
+            onSave = { title, type, targetVal, note ->
+                onAddReward(title, type, targetVal, note)
+                showAddRewardDialog = false
+            }
+        )
+    }
+
+    claimRewardTarget?.let { reward ->
+        ClaimRewardDialog(
+            reward = reward,
+            onDismiss = { claimRewardTarget = null },
+            onClaim = {
+                onClaimReward(reward.id)
+                claimRewardTarget = null
+            }
         )
     }
 }

@@ -142,6 +142,7 @@ fun AnchorNavGraph(viewModel: MainViewModel, initialRoute: String? = null) {
                         todayFocus = todayFocus,
                         memories = memories,
                         totalXp = totalXp,
+                        totalDzikir = dzikirLogs.sumOf { it.astaghfirullahCount + it.subhanallahCount + it.tahlilCount },
                         onSaveEnergy = { viewModel.saveEnergyCheckIn(it) },
                         onTriggerSos = { viewModel.triggerSosLockout() },
                         onToggleSafeMode = { viewModel.toggleSafeMode(it) },
@@ -150,6 +151,8 @@ fun AnchorNavGraph(viewModel: MainViewModel, initialRoute: String? = null) {
                             viewModel.updateSettings { it.copy(streakStartMillis = newStart) }
                         },
                         onAddMemory = { content, uri -> viewModel.addMemory(content, uri) },
+                        onAddReward = { t, type, v, n -> viewModel.addMilestoneReward(t, type, v, n) },
+                        onClaimReward = { id -> viewModel.claimMilestoneReward(id) },
                         onToggleFocus = { viewModel.toggleDailyFocus(it) },
                         onNavigateToTab = navigateTab
                     )
@@ -215,7 +218,10 @@ fun AnchorNavGraph(viewModel: MainViewModel, initialRoute: String? = null) {
                         onDeleteCapsule = { viewModel.deleteTimeCapsule(it) },
                         onAddMemory = { content, uri -> viewModel.addMemory(content, uri) },
                         onDeleteMemory = { viewModel.deleteMemory(it) },
-                        onSaveCheckpoint = { w, h, p -> viewModel.saveWeeklyCheckpoint(w, h, p) }
+                        onSaveCheckpoint = { w, h, p -> viewModel.saveWeeklyCheckpoint(w, h, p) },
+                        onAddReward = { t, type, v, n -> viewModel.addMilestoneReward(t, type, v, n) },
+                        onClaimReward = { id -> viewModel.claimMilestoneReward(id) },
+                        onDeleteReward = { id -> viewModel.deleteMilestoneReward(id) }
                     )
                 }
                 composable("dzikir") {

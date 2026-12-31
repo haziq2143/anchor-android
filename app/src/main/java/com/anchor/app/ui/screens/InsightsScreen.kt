@@ -29,6 +29,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
@@ -52,15 +53,19 @@ import coil.compose.AsyncImage
 import com.anchor.app.data.local.*
 import com.anchor.app.data.repository.AnchorRepository
 import com.anchor.app.service.ProgressCardExporter
+import com.anchor.app.ui.components.AddRewardDialog
 import com.anchor.app.ui.components.AnchorCard
 import com.anchor.app.ui.components.BreathingGlowOrb
 import com.anchor.app.ui.components.CircularGauge
+import com.anchor.app.ui.components.ClaimRewardDialog
 import com.anchor.app.ui.components.DatePickerField
 import com.anchor.app.ui.components.SectionHeader
 import com.anchor.app.ui.components.StaggeredReveal
 import com.anchor.app.ui.components.StatusPill
 import com.anchor.app.ui.components.formatDate
 import com.anchor.app.ui.components.formatDateTime
+import com.anchor.app.ui.components.rewardCurrentValue
+import com.anchor.app.ui.components.rewardUnitLabel
 import com.anchor.app.ui.theme.AnchorColors
 import java.io.File
 import java.net.URLEncoder
@@ -91,7 +96,10 @@ fun InsightsScreen(
     onDeleteCapsule: (TimeCapsuleEntity) -> Unit,
     onAddMemory: (String, Uri?) -> Unit,
     onDeleteMemory: (MemoryVaultEntity) -> Unit,
-    onSaveCheckpoint: (String, String, String) -> Unit
+    onSaveCheckpoint: (String, String, String) -> Unit,
+    onAddReward: (title: String, targetType: String, targetValue: Int, note: String) -> Unit,
+    onClaimReward: (String) -> Unit,
+    onDeleteReward: (String) -> Unit
 ) {
     val context = LocalContext.current
     var selectedTab by remember { mutableIntStateOf(0) }
@@ -99,6 +107,8 @@ fun InsightsScreen(
     var showCapsuleDialog by remember { mutableStateOf(false) }
     var showMemoryDialog by remember { mutableStateOf(false) }
     var showCheckpointDialog by remember { mutableStateOf(false) }
+    var showAddRewardDialog by remember { mutableStateOf(false) }
+    var claimRewardTarget by remember { mutableStateOf<MilestoneReward?>(null) }
     var randomMemory by remember { mutableStateOf<MemoryVaultEntity?>(null) }
     var triggerFilter by remember { mutableStateOf("Semua") }
 
@@ -251,6 +261,90 @@ fun InsightsScreen(
                 }
             }
         }
+        }
+
+        // Self-Reward Target Sendiri Card
+        StaggeredReveal(index = 2) {
+            val totalDzikirAll = totalAstagh + totalSubhan + totalTahlil
+            AnchorCard(cornerRadius = 24.dp) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Default.CardGiftcard, contentDescription = null, tint = AnchorColors.Warm, modifier = Modifier.size(20.dp))
+                        Text("Self-Reward Target", style = MaterialTheme.typography.titleMedium)
+                    }
+                    TextButton(onClick = { showAddRewardDialog = true }) {
+                        Text("+ Tambah", color = AnchorColors.Warm, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                if (settings.milestoneRewards.isEmpty()) {
+                    Text(
+                        "Belum ada reward. Tambahkan hadiah kecil buatanmu sendiri saat mencapai target Hari Bersih, Level, atau Dzikir!",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        settings.milestoneRewards.forEach { reward ->
+                            val cur = rewardCurrentValue(reward, cleanDays, level, totalDzikirAll)
+                            val reached = cur >= reward.targetValue
+                            val pct = (cur.toFloat() / reward.targetValue.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = when {
+                                    reward.isClaimed -> AnchorColors.PrimaryDim.copy(alpha = 0.65f)
+                                    reached -> AnchorColors.WarmDim
+                                    else -> AnchorColors.Bg
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(reward.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                            Text(
+                                                "Target: ${reward.targetValue} ${rewardUnitLabel(reward.targetType)} • Saat ini: $cur",
+                                                style = MaterialTheme.typography.labelSmall
+                                            )
+                                            if (reward.note.isNotBlank()) {
+                                                Text(reward.note, style = MaterialTheme.typography.labelSmall, color = AnchorColors.TextSecondary)
+                                            }
+                                        }
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            when {
+                                                reward.isClaimed -> StatusPill("Diklaim ✓", AnchorColors.Primary, AnchorColors.Surface)
+                                                reached -> TextButton(onClick = { claimRewardTarget = reward }) {
+                                                    Text("Klaim!", fontWeight = FontWeight.Bold, color = AnchorColors.Warm)
+                                                }
+                                                else -> Text(
+                                                    "${reward.targetValue - cur} lagi",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = AnchorColors.TextSecondary
+                                                )
+                                            }
+                                            IconButton(onClick = { onDeleteReward(reward.id) }, modifier = Modifier.size(26.dp)) {
+                                                Icon(Icons.Default.Delete, contentDescription = "Hapus", modifier = Modifier.size(15.dp), tint = AnchorColors.TextMuted)
+                                            }
+                                        }
+                                    }
+                                    LinearProgressIndicator(
+                                        progress = { pct },
+                                        modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50)),
+                                        color = if (reward.isClaimed) AnchorColors.Primary else AnchorColors.Warm,
+                                        trackColor = AnchorColors.SurfaceElevated
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         // Pill Sub-Tabs
@@ -603,6 +697,27 @@ fun InsightsScreen(
         AddMemoryDialog(
             onDismiss = { showMemoryDialog = false },
             onSave = { content, uri -> onAddMemory(content, uri); showMemoryDialog = false }
+        )
+    }
+
+    if (showAddRewardDialog) {
+        AddRewardDialog(
+            onDismiss = { showAddRewardDialog = false },
+            onSave = { title, type, targetVal, note ->
+                onAddReward(title, type, targetVal, note)
+                showAddRewardDialog = false
+            }
+        )
+    }
+
+    claimRewardTarget?.let { reward ->
+        ClaimRewardDialog(
+            reward = reward,
+            onDismiss = { claimRewardTarget = null },
+            onClaim = {
+                onClaimReward(reward.id)
+                claimRewardTarget = null
+            }
         )
     }
 

@@ -122,6 +122,48 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _statusMessage.value = "Hebat! Gelombang urge terlewati (+30 XP)"
     }
 
+    fun addMilestoneReward(title: String, targetType: String, targetValue: Int, note: String) = viewModelScope.launch {
+        val cleanTitle = title.trim()
+        if (cleanTitle.isEmpty() || targetValue <= 0) return@launch
+        val reward = MilestoneReward(
+            id = "rw_${System.currentTimeMillis()}_${(100..999).random()}",
+            title = cleanTitle,
+            targetType = targetType,
+            targetValue = targetValue,
+            note = note.trim()
+        )
+        lockoutManager.updateSettings { s ->
+            s.copy(milestoneRewards = s.milestoneRewards + reward)
+        }
+        _statusMessage.value = "Self-reward \"$cleanTitle\" ditambahkan!"
+    }
+
+    fun claimMilestoneReward(rewardId: String) = viewModelScope.launch {
+        var rewardTitle = ""
+        var newlyClaimed = false
+        lockoutManager.updateSettings { s ->
+            s.copy(
+                milestoneRewards = s.milestoneRewards.map { r ->
+                    if (r.id == rewardId && !r.isClaimed) {
+                        rewardTitle = r.title
+                        newlyClaimed = true
+                        r.copy(isClaimed = true)
+                    } else r
+                }
+            )
+        }
+        if (newlyClaimed) {
+            repo.awardXp("Klaim Self-Reward: $rewardTitle", 25)
+            _statusMessage.value = "Selamat! Reward \"$rewardTitle\" diklaim (+25 XP)"
+        }
+    }
+
+    fun deleteMilestoneReward(rewardId: String) = viewModelScope.launch {
+        lockoutManager.updateSettings { s ->
+            s.copy(milestoneRewards = s.milestoneRewards.filterNot { it.id == rewardId })
+        }
+    }
+
     fun triggerSosLockout(durationMinutes: Int? = null, mode: String = LockoutMode.SOS) = viewModelScope.launch {
         val mins = durationMinutes ?: lockoutManager.getSettings().lockoutDurationMinutes
         val until = System.currentTimeMillis() + mins * 60_000L

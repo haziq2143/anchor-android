@@ -20,9 +20,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         XpLogEntity::class,
         EnergyCheckInEntity::class,
         WeeklyCheckpointEntity::class,
-        DzikirLogEntity::class
+        DzikirLogEntity::class,
+        CompanionMessageEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class AnchorDatabase : RoomDatabase() {
@@ -38,6 +39,7 @@ abstract class AnchorDatabase : RoomDatabase() {
     abstract fun energyCheckInDao(): EnergyCheckInDao
     abstract fun weeklyCheckpointDao(): WeeklyCheckpointDao
     abstract fun dzikirLogDao(): DzikirLogDao
+    abstract fun companionMessageDao(): CompanionMessageDao
 
     companion object {
         @Volatile
@@ -61,6 +63,23 @@ abstract class AnchorDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `companion_message` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `role` TEXT NOT NULL,
+                        `content` TEXT NOT NULL,
+                        `modeLabel` TEXT NOT NULL,
+                        `contextTag` TEXT NOT NULL,
+                        `createdAt` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): AnchorDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -68,7 +87,7 @@ abstract class AnchorDatabase : RoomDatabase() {
                     AnchorDatabase::class.java,
                     "anchor.db"
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .fallbackToDestructiveMigration(true)
                     .build()
                     .also { INSTANCE = it }

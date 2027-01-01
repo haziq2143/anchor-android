@@ -277,3 +277,24 @@ interface DzikirLogDao {
     @Query("DELETE FROM dzikir_log")
     suspend fun clearAll()
 }
+
+@Dao
+interface CompanionMessageDao {
+    @Query("SELECT * FROM companion_message ORDER BY createdAt ASC")
+    fun observeAll(): Flow<List<CompanionMessageEntity>>
+
+    @Query("SELECT * FROM companion_message ORDER BY createdAt DESC LIMIT :limit")
+    suspend fun getRecent(limit: Int = 12): List<CompanionMessageEntity>
+
+    @Query("SELECT * FROM companion_message ORDER BY createdAt ASC")
+    suspend fun getAll(): List<CompanionMessageEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(item: CompanionMessageEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(items: List<CompanionMessageEntity>)
+
+    @Query("DELETE FROM companion_message")
+    suspend fun clearAll()
+}

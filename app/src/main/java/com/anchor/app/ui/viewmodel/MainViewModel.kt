@@ -11,6 +11,7 @@ import com.anchor.app.data.repository.AnchorRepository
 import com.anchor.app.service.AmbientSound
 import com.anchor.app.service.AmbientSoundPlayer
 import com.anchor.app.service.AnchorAccessibilityService
+import com.anchor.app.service.CompanionChatEngine
 import com.anchor.app.service.NotificationScheduler
 import com.anchor.app.service.PanicShakeService
 import com.anchor.app.service.SafeModeOverlayService
@@ -88,6 +89,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     val dzikirLogs: StateFlow<List<DzikirLogEntity>> = repo.dzikirLogsFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val companionMessages: StateFlow<List<CompanionMessageEntity>> = repo.companionMessagesFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private val _isCompanionTyping = MutableStateFlow(false)
+    val isCompanionTyping: StateFlow<Boolean> = _isCompanionTyping.asStateFlow()
 
     private val _focusTimer = MutableStateFlow(FocusTimerUiState())
     val focusTimer: StateFlow<FocusTimerUiState> = _focusTimer.asStateFlow()
@@ -454,6 +461,52 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             lockoutManager.updateSettings { it.copy(lovedOnePhotoPath = path) }
             _statusMessage.value = "Foto tersimpan lokal."
         }
+    }
+
+    fun setCompanionAvatar(uri: Uri) = viewModelScope.launch {
+        val path = LocalMediaStorage.copyUriToInternal(app, uri, "companion_avatar", "jpg")
+        if (path != null) {
+            val old = settings.value.companionAvatarPath
+            LocalMediaStorage.deleteFileIfExists(old)
+            lockoutManager.updateSettings { it.copy(companionAvatarPath = path) }
+            _statusMessage.value = "Avatar karakter tersimpan."
+        }
+    }
+
+    fun sendCompanionMessage(
+        text: String,
+        contextTag: String = "Home",
+        lockoutReason: String? = null
+    ) = viewModelScope.launch {
+        val clean = text.trim()
+        if (clean.isEmpty() || _isCompanionTyping.value) return@launch
+        val s = lockoutManager.getSettings()
+        val recentHistory = repo.getRecentCompanionMessages(10)
+        repo.addCompanionMessage("user", clean, "User", contextTag)
+        _isCompanionTyping.value = true
+        try {
+            val cleanDays = ((System.currentTimeMillis() - s.streakStartMillis).coerceAtLeast(0L)) / 86_400_000L
+            val reply = CompanionChatEngine.reply(
+                settings = s,
+                userMessage = clean,
+                history = recentHistory,
+                cleanDays = cleanDays,
+                energyPercent = todayEnergy.value?.energyPercent,
+                contextTag = contextTag,
+                lockoutReason = lockoutReason
+            )
+            repo.addCompanionMessage("assistant", reply.text, reply.modeLabel, contextTag)
+            if (reply.fellBackFromError != null) {
+                _statusMessage.value = "AI tidak terjangkau (${reply.fellBackFromError.take(40)}), beralih ke mode Offline."
+            }
+        } finally {
+            _isCompanionTyping.value = false
+        }
+    }
+
+    fun clearCompanionHistory() = viewModelScope.launch {
+        repo.clearCompanionMessages()
+        _statusMessage.value = "Riwayat chat dibersihkan."
     }
 
     fun setVoiceNoteFromUri(uri: Uri) = viewModelScope.launch {

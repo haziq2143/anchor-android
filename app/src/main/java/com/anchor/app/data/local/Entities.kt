@@ -164,3 +164,14 @@ data class DzikirLogEntity(
     val dateKey: String,
     val createdAt: Long = System.currentTimeMillis()
 )
+
+@Serializable
+@Entity(tableName = "companion_message")
+data class CompanionMessageEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val role: String, // "user" or "assistant"
+    val content: String,
+    val modeLabel: String = "Offline", // "Offline", "Gemini", "Groq"
+    val contextTag: String = "Home", // "Home" or "SOS Lockout"
+    val createdAt: Long = System.currentTimeMillis()
+)

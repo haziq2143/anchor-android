@@ -43,9 +43,12 @@ import androidx.compose.ui.unit.sp
 import com.anchor.app.BuildConfig
 import com.anchor.app.data.local.AnchorSettings
 import com.anchor.app.data.local.BlocklistPresets
+import com.anchor.app.data.local.CompanionProvider
+import com.anchor.app.data.local.CompanionTone
 import com.anchor.app.data.local.StrictChangeType
 import com.anchor.app.service.AnchorAccessibilityService
 import com.anchor.app.service.AnchorDeviceAdminReceiver
+import com.anchor.app.service.CompanionChatEngine
 import com.anchor.app.service.NotificationScheduler
 import com.anchor.app.service.UpdateChecker
 import com.anchor.app.service.UpdateInfo
@@ -66,6 +69,7 @@ fun SettingsScreen(
     settings: AnchorSettings,
     onUpdateSettings: ((AnchorSettings) -> AnchorSettings) -> Unit,
     onPickPhoto: (Uri) -> Unit,
+    onPickCompanionAvatar: (Uri) -> Unit,
     onPickVoice: (Uri) -> Unit,
     onSetVoicePath: (String) -> Unit,
     onTogglePanicShake: (Boolean) -> Unit,
@@ -87,6 +91,14 @@ fun SettingsScreen(
     var updateError by remember { mutableStateOf<String?>(null) }
     var showImportCodeDialog by remember { mutableStateOf(false) }
     var importCodeDraft by remember { mutableStateOf("") }
+    var showApiTutorialDialog by remember { mutableStateOf(false) }
+    var compNameInput by remember(settings.companionName) { mutableStateOf(settings.companionName) }
+    var compPersonaInput by remember(settings.companionPersonaPrompt) { mutableStateOf(settings.companionPersonaPrompt) }
+    var compKeyInput by remember(settings.companionApiKey) { mutableStateOf(settings.companionApiKey) }
+    var compModelInput by remember(settings.companionModel) { mutableStateOf(settings.companionModel) }
+    var isTestingApi by remember { mutableStateOf(false) }
+    var apiTestMessage by remember { mutableStateOf<String?>(null) }
+    var apiTestOk by remember { mutableStateOf(false) }
 
     var isRecording by remember { mutableStateOf(false) }
     var isPlaying by remember { mutableStateOf(false) }
@@ -107,6 +119,9 @@ fun SettingsScreen(
 
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) onPickPhoto(uri)
+    }
+    val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) onPickCompanionAvatar(uri)
     }
     val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) onPickVoice(uri)
@@ -773,6 +788,179 @@ fun SettingsScreen(
             }
         }
 
+        // Pendamping Konsultasi (AI Hybrid: Offline + BYOK Gemini/Groq)
+        AnchorCard {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Pendamping Konsultasi (AI Hybrid)", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                TextButton(onClick = { showApiTutorialDialog = true }) {
+                    Text("Panduan API", fontSize = 11.sp, color = AnchorColors.Primary, fontWeight = FontWeight.SemiBold)
+                }
+            }
+            Text(
+                "Tanpa API key tetap jalan 100% offline. Isi API key gratis (Gemini/Groq) jika ingin ngobrol dengan AI asli sesuai karakter pilihanmu.",
+                style = MaterialTheme.typography.labelSmall
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                CompanionAvatar(name = compNameInput, photoPath = settings.companionAvatarPath, sizeDp = 44)
+                OutlinedTextField(
+                    value = compNameInput,
+                    onValueChange = { compNameInput = it },
+                    label = { Text("Nama karakter (mis. Mikasa)") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            OutlinedButton(onClick = { avatarPicker.launch("image/*") }, modifier = Modifier.fillMaxWidth()) {
+                Text(if (settings.companionAvatarPath != null) "Ganti Foto Avatar Karakter ✓" else "Pilih Foto Avatar Karakter")
+            }
+            Spacer(Modifier.height(6.dp))
+            Text("Gaya Bicara:", style = MaterialTheme.typography.labelSmall)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(
+                    CompanionTone.FIRM to "Tegas",
+                    CompanionTone.WARM to "Lembut",
+                    CompanionTone.ISLAMIC to "Religius"
+                ).forEach { (tone, label) ->
+                    FilterChip(
+                        selected = settings.companionTone == tone,
+                        onClick = { onUpdateSettings { it.copy(companionTone = tone) } },
+                        label = { Text(label, fontSize = 12.sp) }
+                    )
+                }
+            }
+            Spacer(Modifier.height(4.dp))
+            Text("Preset Karakter Cepat:", style = MaterialTheme.typography.labelSmall)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                AssistChip(
+                    onClick = {
+                        compNameInput = "Mikasa"
+                        compPersonaInput = "Tegas, tenang, pelindung, kalimat singkat, peduli tapi tidak memanjakan. Selalu ingatkan user menjaga fokus dan harga dirinya."
+                        onUpdateSettings { it.copy(companionTone = CompanionTone.FIRM) }
+                    },
+                    label = { Text("Mikasa (Tegas)", fontSize = 11.sp) }
+                )
+                AssistChip(
+                    onClick = {
+                        compNameInput = "Teman Tenang"
+                        compPersonaInput = "Hangat, empatik, tidak menghakimi, mengajak tarik napas pelan dan satu langkah kecil hari ini."
+                        onUpdateSettings { it.copy(companionTone = CompanionTone.WARM) }
+                    },
+                    label = { Text("Teman Lembut", fontSize = 11.sp) }
+                )
+                AssistChip(
+                    onClick = {
+                        compNameInput = "Mentor Hijrah"
+                        compPersonaInput = "Menenangkan secara Islami, penuh harap akan rahmat Allah, sesekali ingatkan istighfar, wudhu, atau shalat."
+                        onUpdateSettings { it.copy(companionTone = CompanionTone.ISLAMIC) }
+                    },
+                    label = { Text("Mentor Islami", fontSize = 11.sp) }
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            OutlinedTextField(
+                value = compPersonaInput,
+                onValueChange = { compPersonaInput = it },
+                label = { Text("Instruksi / Sifat Karakter (Custom)") },
+                minLines = 2,
+                maxLines = 4,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(6.dp))
+            Text("Provider AI (opsional, untuk mode Online):", style = MaterialTheme.typography.labelSmall)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = settings.companionProvider == CompanionProvider.GEMINI,
+                    onClick = { onUpdateSettings { it.copy(companionProvider = CompanionProvider.GEMINI) } },
+                    label = { Text("Google Gemini") }
+                )
+                FilterChip(
+                    selected = settings.companionProvider == CompanionProvider.GROQ,
+                    onClick = { onUpdateSettings { it.copy(companionProvider = CompanionProvider.GROQ) } },
+                    label = { Text("Groq (Cepat)") }
+                )
+            }
+            OutlinedTextField(
+                value = compKeyInput,
+                onValueChange = { compKeyInput = it },
+                label = { Text("API Key (kosongkan untuk Mode Offline)") },
+                visualTransformation = PasswordVisualTransformation(),
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(4.dp))
+            OutlinedTextField(
+                value = compModelInput,
+                onValueChange = { compModelInput = it },
+                label = {
+                    val def = if (settings.companionProvider == CompanionProvider.GROQ) {
+                        CompanionChatEngine.DEFAULT_GROQ_MODEL
+                    } else {
+                        CompanionChatEngine.DEFAULT_GEMINI_MODEL
+                    }
+                    Text("Model (opsional, default: $def)")
+                },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            SwitchRow("Sertakan Hari Bersih & Energi ke AI (konteks)", settings.companionShareContext) { enabled ->
+                onUpdateSettings { it.copy(companionShareContext = enabled) }
+            }
+            apiTestMessage?.let { msg ->
+                Text(
+                    msg,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (apiTestOk) AnchorColors.Primary else AnchorColors.Danger
+                )
+                Spacer(Modifier.height(4.dp))
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = {
+                        val candidate = settings.copy(
+                            companionApiKey = compKeyInput.trim(),
+                            companionModel = compModelInput.trim()
+                        )
+                        isTestingApi = true
+                        apiTestMessage = null
+                        uiScope.launch {
+                            CompanionChatEngine.testConnection(candidate)
+                                .onSuccess { sample ->
+                                    apiTestOk = true
+                                    apiTestMessage = "✓ Terhubung! Respons: $sample"
+                                }
+                                .onFailure { err ->
+                                    apiTestOk = false
+                                    apiTestMessage = "Gagal: ${err.message}"
+                                }
+                            isTestingApi = false
+                        }
+                    },
+                    enabled = compKeyInput.isNotBlank() && !isTestingApi,
+                    modifier = Modifier.weight(1f)
+                ) { Text(if (isTestingApi) "Mengetes..." else "Tes Koneksi") }
+                Button(
+                    onClick = {
+                        onUpdateSettings {
+                            it.copy(
+                                companionName = compNameInput.trim().ifBlank { "Mentor Anchor" },
+                                companionPersonaPrompt = compPersonaInput.trim(),
+                                companionApiKey = compKeyInput.trim(),
+                                companionModel = compModelInput.trim()
+                            )
+                        }
+                        onShowMessage("Pengaturan karakter pendamping tersimpan!")
+                    },
+                    modifier = Modifier.weight(1f)
+                ) { Text("Simpan Karakter") }
+            }
+        }
+
         // Accountability Partner & App Lock
         AnchorCard {
             Text("Accountability Partner & App Lock", style = MaterialTheme.typography.titleMedium)
@@ -997,6 +1185,52 @@ fun SettingsScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showImportCodeDialog = false }) { Text("Batal") }
+            }
+        )
+    }
+
+    if (showApiTutorialDialog) {
+        AlertDialog(
+            onDismissRequest = { showApiTutorialDialog = false },
+            containerColor = AnchorColors.Surface,
+            title = { Text("Panduan API Key AI Gratis (1 Menit)") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Tanpa API key, Pendamping Konsultasi tetap bisa dipakai 100% offline. Kalau mau jawaban AI asli yang jauh lebih natural:",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Text(
+                        "1. Pilih provider:\n   • Google Gemini (paling mudah)\n   • Groq (sangat cepat)\n2. Ketuk tombol di bawah untuk membuka halaman resminya.\n3. Login akun Google → klik \"Create API Key\" → Copy kodenya.\n4. Tempel di kolom API Key di Anchor → ketuk \"Simpan Karakter\" → \"Tes Koneksi\".",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Text(
+                        "Catatan keamanan: API Key hanya disimpan lokal di HP-mu sendiri (tidak pernah dikirim ke server Anchor). Kuota & aturan free tier mengikuti penyedia AI.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = AnchorColors.TextSecondary
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilledTonalButton(
+                            onClick = {
+                                runCatching {
+                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://aistudio.google.com/apikey")))
+                                }
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) { Text("Buka Gemini", fontSize = 11.sp) }
+                        OutlinedButton(
+                            onClick = {
+                                runCatching {
+                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://console.groq.com/keys")))
+                                }
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) { Text("Buka Groq", fontSize = 11.sp) }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showApiTutorialDialog = false }) { Text("Mengerti") }
             }
         )
     }

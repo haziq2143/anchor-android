@@ -25,7 +25,8 @@ data class AnchorBackupPayload(
     val xpLogs: List<XpLogEntity> = emptyList(),
     val energyCheckIns: List<EnergyCheckInEntity> = emptyList(),
     val weeklyCheckpoints: List<WeeklyCheckpointEntity> = emptyList(),
-    val dzikirLogs: List<DzikirLogEntity> = emptyList()
+    val dzikirLogs: List<DzikirLogEntity> = emptyList(),
+    val companionMessages: List<CompanionMessageEntity> = emptyList()
 )
 
 class BackupManager(
@@ -53,7 +54,8 @@ class BackupManager(
             xpLogs = db.xpLogDao().getAll(),
             energyCheckIns = db.energyCheckInDao().getAll(),
             weeklyCheckpoints = db.weeklyCheckpointDao().getAll(),
-            dzikirLogs = db.dzikirLogDao().getAll()
+            dzikirLogs = db.dzikirLogDao().getAll(),
+            companionMessages = db.companionMessageDao().getAll()
         )
         return json.encodeToString(payload)
     }
@@ -88,6 +90,7 @@ class BackupManager(
             db.energyCheckInDao().clearAll()
             db.weeklyCheckpointDao().clearAll()
             db.dzikirLogDao().clearAll()
+            db.companionMessageDao().clearAll()
 
             if (payload.triggerJournal.isNotEmpty()) db.triggerJournalDao().insertAll(payload.triggerJournal)
             if (payload.timeCapsules.isNotEmpty()) db.timeCapsuleDao().insertAll(payload.timeCapsules)
@@ -101,6 +104,7 @@ class BackupManager(
             if (payload.energyCheckIns.isNotEmpty()) db.energyCheckInDao().insertAll(payload.energyCheckIns)
             if (payload.weeklyCheckpoints.isNotEmpty()) db.weeklyCheckpointDao().insertAll(payload.weeklyCheckpoints)
             if (payload.dzikirLogs.isNotEmpty()) db.dzikirLogDao().insertAll(payload.dzikirLogs)
+            if (payload.companionMessages.isNotEmpty()) db.companionMessageDao().insertAll(payload.companionMessages)
         }
         lockoutManager.saveSettings(
             payload.settings.copy(

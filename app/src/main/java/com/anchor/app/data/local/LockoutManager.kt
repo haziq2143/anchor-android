@@ -49,6 +49,17 @@ object RewardTargetType {
     const val DZIKIR = "DZIKIR"
 }
 
+object CompanionProvider {
+    const val GEMINI = "GEMINI"
+    const val GROQ = "GROQ"
+}
+
+object CompanionTone {
+    const val FIRM = "TEGAS"
+    const val WARM = "LEMBUT"
+    const val ISLAMIC = "RELIGIUS"
+}
+
 @Serializable
 data class MilestoneReward(
     val id: String,
@@ -98,6 +109,14 @@ data class AnchorSettings(
     val recentAddedTimestamps: Map<String, Long> = emptyMap(),
     val pendingStrictChanges: List<PendingStrictChange> = emptyList(),
     val milestoneRewards: List<MilestoneReward> = emptyList(),
+    val companionName: String = "Mentor Anchor",
+    val companionAvatarPath: String? = null,
+    val companionTone: String = CompanionTone.FIRM,
+    val companionPersonaPrompt: String = "Kamu adalah pendamping pemulihan yang tegas, singkat, hangat, dan peduli. Bicara dalam bahasa Indonesia santai. Bantu user melewati dorongan, memahami pemicunya, dan kembali ke tujuan baiknya tanpa menghakimi.",
+    val companionProvider: String = CompanionProvider.GEMINI,
+    val companionModel: String = "",
+    val companionApiKey: String = "",
+    val companionShareContext: Boolean = true,
     val nightGuardEnabled: Boolean = true,
     val nightGuardStartHour: Int = 22,
     val nightGuardStartMinute: Int = 0,
@@ -242,6 +261,14 @@ class LockoutManager(private val context: Context) {
         val RECENT_ADDED_JSON = stringPreferencesKey("recent_added_timestamps_json")
         val PENDING_STRICT_JSON = stringPreferencesKey("pending_strict_changes_json")
         val MILESTONE_REWARDS_JSON = stringPreferencesKey("milestone_rewards_json")
+        val COMPANION_NAME = stringPreferencesKey("companion_name")
+        val COMPANION_AVATAR = stringPreferencesKey("companion_avatar_path")
+        val COMPANION_TONE = stringPreferencesKey("companion_tone")
+        val COMPANION_PERSONA = stringPreferencesKey("companion_persona_prompt")
+        val COMPANION_PROVIDER = stringPreferencesKey("companion_provider")
+        val COMPANION_MODEL = stringPreferencesKey("companion_model")
+        val COMPANION_API_KEY = stringPreferencesKey("companion_api_key")
+        val COMPANION_SHARE_CTX = booleanPreferencesKey("companion_share_context")
         val NIGHT_GUARD_ENABLED = booleanPreferencesKey("night_guard_enabled")
         val NG_START_H = intPreferencesKey("ng_start_h")
         val NG_START_M = intPreferencesKey("ng_start_m")
@@ -334,6 +361,14 @@ class LockoutManager(private val context: Context) {
             recentAddedTimestamps = recentAdded,
             pendingStrictChanges = pendingStrict,
             milestoneRewards = milestoneRewards,
+            companionName = prefs[Keys.COMPANION_NAME] ?: "Mentor Anchor",
+            companionAvatarPath = prefs[Keys.COMPANION_AVATAR],
+            companionTone = prefs[Keys.COMPANION_TONE] ?: CompanionTone.FIRM,
+            companionPersonaPrompt = prefs[Keys.COMPANION_PERSONA] ?: "Kamu adalah pendamping pemulihan yang tegas, singkat, hangat, dan peduli. Bicara dalam bahasa Indonesia santai. Bantu user melewati dorongan, memahami pemicunya, dan kembali ke tujuan baiknya tanpa menghakimi.",
+            companionProvider = prefs[Keys.COMPANION_PROVIDER] ?: CompanionProvider.GEMINI,
+            companionModel = prefs[Keys.COMPANION_MODEL] ?: "",
+            companionApiKey = prefs[Keys.COMPANION_API_KEY] ?: "",
+            companionShareContext = prefs[Keys.COMPANION_SHARE_CTX] ?: true,
             nightGuardEnabled = prefs[Keys.NIGHT_GUARD_ENABLED] ?: true,
             nightGuardStartHour = prefs[Keys.NG_START_H] ?: 22,
             nightGuardStartMinute = prefs[Keys.NG_START_M] ?: 0,
@@ -441,6 +476,14 @@ class LockoutManager(private val context: Context) {
             prefs[Keys.RECENT_ADDED_JSON] = json.encodeToString(settings.recentAddedTimestamps.filterValues { it >= cutoff })
             prefs[Keys.PENDING_STRICT_JSON] = json.encodeToString(settings.pendingStrictChanges)
             prefs[Keys.MILESTONE_REWARDS_JSON] = json.encodeToString(settings.milestoneRewards)
+            prefs[Keys.COMPANION_NAME] = settings.companionName
+            if (settings.companionAvatarPath != null) prefs[Keys.COMPANION_AVATAR] = settings.companionAvatarPath else prefs.remove(Keys.COMPANION_AVATAR)
+            prefs[Keys.COMPANION_TONE] = settings.companionTone
+            prefs[Keys.COMPANION_PERSONA] = settings.companionPersonaPrompt
+            prefs[Keys.COMPANION_PROVIDER] = settings.companionProvider
+            prefs[Keys.COMPANION_MODEL] = settings.companionModel
+            prefs[Keys.COMPANION_API_KEY] = settings.companionApiKey
+            prefs[Keys.COMPANION_SHARE_CTX] = settings.companionShareContext
             prefs[Keys.NIGHT_GUARD_ENABLED] = settings.nightGuardEnabled
             prefs[Keys.NG_START_H] = settings.nightGuardStartHour
             prefs[Keys.NG_START_M] = settings.nightGuardStartMinute

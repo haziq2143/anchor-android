@@ -24,6 +24,7 @@ class AnchorRepository(
     val energyCheckInsFlow: Flow<List<EnergyCheckInEntity>> = db.energyCheckInDao().observeAll()
     val weeklyCheckpointsFlow: Flow<List<WeeklyCheckpointEntity>> = db.weeklyCheckpointDao().observeAll()
     val dzikirLogsFlow: Flow<List<DzikirLogEntity>> = db.dzikirLogDao().observeAll()
+    val companionMessagesFlow: Flow<List<CompanionMessageEntity>> = db.companionMessageDao().observeAll()
 
     fun observeTodayFocus(dateKey: String = todayKey()): Flow<List<DailyFocusEntity>> =
         db.dailyFocusDao().observeByDate(dateKey)
@@ -52,6 +53,27 @@ class AnchorRepository(
         )
         awardXp("Dzikir 99× ($source)", 40)
     }
+
+    suspend fun addCompanionMessage(
+        role: String,
+        content: String,
+        modeLabel: String,
+        contextTag: String
+    ) {
+        db.companionMessageDao().insert(
+            CompanionMessageEntity(
+                role = role,
+                content = content.trim(),
+                modeLabel = modeLabel,
+                contextTag = contextTag
+            )
+        )
+    }
+
+    suspend fun getRecentCompanionMessages(limit: Int = 12): List<CompanionMessageEntity> =
+        db.companionMessageDao().getRecent(limit).reversed()
+
+    suspend fun clearCompanionMessages() = db.companionMessageDao().clearAll()
 
     suspend fun saveEnergyCheckIn(percent: Int, note: String = "", dateKey: String = todayKey()) {
         db.energyCheckInDao().insert(

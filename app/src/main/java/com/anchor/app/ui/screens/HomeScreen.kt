@@ -57,6 +57,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.anchor.app.data.local.AnchorSettings
+import com.anchor.app.data.local.CompanionProvider
 import com.anchor.app.data.local.DailyFocusEntity
 import com.anchor.app.data.local.EnergyCheckInEntity
 import com.anchor.app.data.local.MemoryVaultEntity
@@ -454,6 +455,43 @@ fun HomeScreen(
                     fontWeight = FontWeight.SemiBold,
                     color = AnchorColors.Sky
                 )
+            }
+        }
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = AnchorColors.Surface,
+            border = BorderStroke(1.dp, AnchorColors.Border),
+            modifier = Modifier.fillMaxWidth().clickable { onNavigateToTab("companion") }
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                CompanionAvatar(
+                    name = settings.companionName,
+                    photoPath = settings.companionAvatarPath,
+                    sizeDp = 38
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        "Curhat ke ${settings.companionName.ifBlank { "Mentor Anchor" }}",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        if (settings.companionApiKey.isNotBlank()) {
+                            "Siap ngobrol (${if (settings.companionProvider == CompanionProvider.GROQ) "Groq AI" else "Gemini AI"})"
+                        } else {
+                            "Mode Offline aktif — ketuk untuk konsultasi"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = AnchorColors.TextSecondary
+                    )
+                }
+                Icon(Icons.Default.ChatBubbleOutline, contentDescription = null, modifier = Modifier.size(18.dp), tint = AnchorColors.Primary)
             }
         }
         }

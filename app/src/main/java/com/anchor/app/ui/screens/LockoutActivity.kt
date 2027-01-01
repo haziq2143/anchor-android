@@ -42,6 +42,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
 import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
@@ -68,6 +69,7 @@ import coil.compose.AsyncImage
 import com.anchor.app.AnchorApplication
 import com.anchor.app.data.local.AnchorSettings
 import com.anchor.app.data.local.LockoutMode
+import com.anchor.app.service.CompanionChatEngine
 import com.anchor.app.service.VoiceNoteManager
 import com.anchor.app.ui.components.formatDurationMMSS
 import com.anchor.app.ui.theme.AnchorColors
@@ -234,41 +236,113 @@ class LockoutActivity : ComponentActivity(), SensorEventListener {
                             }
                         )
                     } else {
-                        LockoutScreenContent(
-                            remainingSeconds = remainingSec,
-                            isRunMode = effectiveMode == LockoutMode.RUN,
-                            photoPath = settings?.lovedOnePhotoPath,
-                            promiseText = randomNote,
-                            voiceNotePath = settings?.voiceNotePath,
-                            autoPlayVoiceNote = settings?.autoPlayVoiceNote ?: false,
-                            isPlayingVoice = isPlayingVoice,
-                            onToggleVoice = {
-                                val path = settings?.voiceNotePath ?: return@LockoutScreenContent
-                                if (isPlayingVoice) {
-                                    voiceManager.stopPlaying()
-                                    isPlayingVoice = false
-                                } else {
-                                    isPlayingVoice = true
-                                    voiceManager.play(path) { isPlayingVoice = false }
+                        var showCompanionInLockout by remember { mutableStateOf(false) }
+                        var isSendingCompanion by remember { mutableStateOf(false) }
+                        val companionMessages by app.repository.companionMessagesFlow.collectAsState(initial = emptyList())
+                        val cleanDaysNow = remember(settings?.streakStartMillis) {
+                            val start = settings?.streakStartMillis ?: System.currentTimeMillis()
+                            ((System.currentTimeMillis() - start).coerceAtLeast(0L)) / 86_400_000L
+                        }
+
+                        if (showCompanionInLockout && settings != null) {
+                            LaunchedEffect(Unit) {
+                                val lastMsg = companionMessages.lastOrNull()
+                                val recentEnough = lastMsg != null &&
+                                    lastMsg.contextTag == "SOS Lockout" &&
+                                    (System.currentTimeMillis() - lastMsg.createdAt) < 120_000L
+                                if (!recentEnough) {
+                                    val opener = CompanionChatEngine.buildLockoutOpener(
+                                        settings = settings!!,
+                                        cleanDays = cleanDaysNow,
+                                        lockoutContext = "SOS Lockout aktif"
+                                    )
+                                    app.repository.addCompanionMessage(
+                                        role = "assistant",
+                                        content = opener,
+                                        modeLabel = if (settings!!.companionApiKey.isNotBlank()) "Pembuka" else "Offline",
+                                        contextTag = "SOS Lockout"
+                                    )
                                 }
-                            },
-                            onStartAutoVoice = {
-                                val path = settings?.voiceNotePath
-                                if (!path.isNullOrBlank() && File(path).exists() && !isPlayingVoice) {
-                                    isPlayingVoice = true
-                                    voiceManager.play(path) { isPlayingVoice = false }
+                            }
+                            CompanionChatScreen(
+                                settings = settings!!,
+                                messages = companionMessages,
+                                isSending = isSendingCompanion,
+                                isLockoutOverlay = true,
+                                onClose = { showCompanionInLockout = false },
+                                onOpenSettings = null,
+                                onSendMessage = { msg ->
+                                    if (!isSendingCompanion) {
+                                        isSendingCompanion = true
+                                        lifecycleScope.launch {
+                                            try {
+                                                val s = app.lockoutManager.getSettings()
+                                                val recent = app.repository.getRecentCompanionMessages(10)
+                                                app.repository.addCompanionMessage("user", msg, "User", "SOS Lockout")
+                                                val reply = CompanionChatEngine.reply(
+                                                    settings = s,
+                                                    userMessage = msg,
+                                                    history = recent,
+                                                    cleanDays = cleanDaysNow,
+                                                    energyPercent = null,
+                                                    contextTag = "SOS Lockout",
+                                                    lockoutReason = "User baru saja masuk ke SOS Hard Lock"
+                                                )
+                                                app.repository.addCompanionMessage("assistant", reply.text, reply.modeLabel, "SOS Lockout")
+                                            } finally {
+                                                isSendingCompanion = false
+                                            }
+                                        }
+                                    }
+                                },
+                                onSaveLastToJournal = { lastMsg ->
+                                    lifecycleScope.launch {
+                                        app.repository.logTrigger("Curhat Lockout (${settings!!.companionName})", lastMsg, isRelapse = false)
+                                    }
+                                },
+                                onClearHistory = {
+                                    lifecycleScope.launch { app.repository.clearCompanionMessages() }
                                 }
-                            },
-                            onRepeatDzikir = {
-                                dzikirPrefs.edit().remove("completed_until").apply()
-                                dzikirDoneForUntil = 0L
-                            },
-                            miniQuestEnabled = miniQuestOn,
-                            hasStepSensor = stepDetector != null || stepCounter != null,
-                            stepsWalked = stepsWalked.intValue,
-                            stepTarget = stepTarget,
-                            whitelistedPackages = allowedPackages
-                        )
+                            )
+                        } else {
+                            LockoutScreenContent(
+                                remainingSeconds = remainingSec,
+                                isRunMode = effectiveMode == LockoutMode.RUN,
+                                photoPath = settings?.lovedOnePhotoPath,
+                                promiseText = randomNote,
+                                voiceNotePath = settings?.voiceNotePath,
+                                autoPlayVoiceNote = settings?.autoPlayVoiceNote ?: false,
+                                isPlayingVoice = isPlayingVoice,
+                                companionName = settings?.companionName ?: "Mentor Anchor",
+                                onOpenCompanion = { showCompanionInLockout = true },
+                                onToggleVoice = {
+                                    val path = settings?.voiceNotePath ?: return@LockoutScreenContent
+                                    if (isPlayingVoice) {
+                                        voiceManager.stopPlaying()
+                                        isPlayingVoice = false
+                                    } else {
+                                        isPlayingVoice = true
+                                        voiceManager.play(path) { isPlayingVoice = false }
+                                    }
+                                },
+                                onStartAutoVoice = {
+                                    val path = settings?.voiceNotePath
+                                    if (!path.isNullOrBlank() && File(path).exists() && !isPlayingVoice) {
+                                        isPlayingVoice = true
+                                        voiceManager.play(path) { isPlayingVoice = false }
+                                    }
+                                },
+                                onRepeatDzikir = {
+                                    dzikirPrefs.edit().remove("completed_until").apply()
+                                    dzikirDoneForUntil = 0L
+                                },
+                                miniQuestEnabled = miniQuestOn,
+                                hasStepSensor = stepDetector != null || stepCounter != null,
+                                stepsWalked = stepsWalked.intValue,
+                                stepTarget = stepTarget,
+                                whitelistedPackages = allowedPackages
+                            )
+                        }
                     }
                 }
             }
@@ -315,6 +389,8 @@ private fun LockoutScreenContent(
     voiceNotePath: String?,
     autoPlayVoiceNote: Boolean,
     isPlayingVoice: Boolean,
+    companionName: String,
+    onOpenCompanion: () -> Unit,
     onToggleVoice: () -> Unit,
     onStartAutoVoice: () -> Unit,
     onRepeatDzikir: () -> Unit,
@@ -616,6 +692,16 @@ private fun LockoutScreenContent(
                         Spacer(Modifier.width(5.dp))
                         Text("Napas 4-4-4")
                     }
+                }
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = onOpenCompanion,
+                    shape = RoundedCornerShape(50),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Default.ChatBubbleOutline, contentDescription = null, modifier = Modifier.size(16.dp), tint = AnchorColors.Primary)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Ngobrol dengan ${companionName.ifBlank { "Mentor" }}", color = AnchorColors.Primary, fontWeight = FontWeight.SemiBold)
                 }
             }
 

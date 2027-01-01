@@ -63,7 +63,7 @@ fun AnchorNavGraph(viewModel: MainViewModel, initialRoute: String? = null) {
     val backStack by navController.currentBackStackEntryAsState()
     val currentRoute = backStack?.destination?.route ?: "home"
     val snackbarHostState = remember { SnackbarHostState() }
-    val showBottomBar = currentRoute != "dzikir" && currentRoute != "urge"
+    val showBottomBar = currentRoute != "dzikir" && currentRoute != "urge" && currentRoute != "companion"
 
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val todayFocus by viewModel.todayFocus.collectAsStateWithLifecycle()
@@ -80,6 +80,8 @@ fun AnchorNavGraph(viewModel: MainViewModel, initialRoute: String? = null) {
     val todayEnergy by viewModel.todayEnergy.collectAsStateWithLifecycle()
     val weeklyCheckpoints by viewModel.weeklyCheckpoints.collectAsStateWithLifecycle()
     val dzikirLogs by viewModel.dzikirLogs.collectAsStateWithLifecycle()
+    val companionMessages by viewModel.companionMessages.collectAsStateWithLifecycle()
+    val isCompanionTyping by viewModel.isCompanionTyping.collectAsStateWithLifecycle()
     val timerState by viewModel.focusTimer.collectAsStateWithLifecycle()
     val statusMsg by viewModel.statusMessage.collectAsStateWithLifecycle()
 
@@ -91,7 +93,7 @@ fun AnchorNavGraph(viewModel: MainViewModel, initialRoute: String? = null) {
     }
 
     val navigateTab: (String) -> Unit = { route ->
-        if (route == "dzikir" || route == "urge") {
+        if (route == "dzikir" || route == "urge" || route == "companion") {
             navController.navigate(route) {
                 launchSingleTop = true
             }
@@ -247,11 +249,30 @@ fun AnchorNavGraph(viewModel: MainViewModel, initialRoute: String? = null) {
                         onCompleted = { viewModel.logUrgeSurfComplete() }
                     )
                 }
+                composable("companion") {
+                    CompanionChatScreen(
+                        settings = settings,
+                        messages = companionMessages,
+                        isSending = isCompanionTyping,
+                        isLockoutOverlay = false,
+                        onClose = { navController.popBackStack() },
+                        onOpenSettings = {
+                            navController.popBackStack()
+                            navigateTab("settings")
+                        },
+                        onSendMessage = { msg -> viewModel.sendCompanionMessage(msg, contextTag = "Home") },
+                        onSaveLastToJournal = { lastMsg ->
+                            viewModel.logTrigger("Curhat ${settings.companionName}", lastMsg, isRelapse = false)
+                        },
+                        onClearHistory = { viewModel.clearCompanionHistory() }
+                    )
+                }
                 composable("settings") {
                     SettingsScreen(
                         settings = settings,
                         onUpdateSettings = { viewModel.updateSettings(it) },
                         onPickPhoto = { viewModel.setLovedOnePhoto(it) },
+                        onPickCompanionAvatar = { viewModel.setCompanionAvatar(it) },
                         onPickVoice = { viewModel.setVoiceNoteFromUri(it) },
                         onSetVoicePath = { viewModel.setVoiceNotePath(it) },
                         onTogglePanicShake = { viewModel.setPanicShakeEnabled(it) },

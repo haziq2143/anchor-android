@@ -21,7 +21,7 @@ data class CompanionReply(
 )
 
 object CompanionChatEngine {
-    const val DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
+    const val DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
     const val DEFAULT_GROQ_MODEL = "llama-3.1-8b-instant"
 
     fun buildLockoutOpener(

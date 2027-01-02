@@ -91,6 +91,8 @@ fun SettingsScreen(
     var updateError by remember { mutableStateOf<String?>(null) }
     var showImportCodeDialog by remember { mutableStateOf(false) }
     var importCodeDraft by remember { mutableStateOf("") }
+    var testKeywordInput by remember { mutableStateOf("") }
+    var newDopamineItem by remember { mutableStateOf("") }
     var showApiTutorialDialog by remember { mutableStateOf(false) }
     var compNameInput by remember(settings.companionName) { mutableStateOf(settings.companionName) }
     var compPersonaInput by remember(settings.companionPersonaPrompt) { mutableStateOf(settings.companionPersonaPrompt) }
@@ -740,6 +742,72 @@ fun SettingsScreen(
                         modifier = Modifier.size(24.dp)
                     ) {
                         Icon(Icons.Default.Delete, contentDescription = "Hapus", modifier = Modifier.size(14.dp), tint = AnchorColors.TextMuted)
+                    }
+                }
+            }
+
+            HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = AnchorColors.Border)
+            Text("Tes Kata Kunci / URL (Dry-Run Aman)", style = MaterialTheme.typography.labelLarge)
+            Text(
+                "Cek apakah suatu kata atau URL akan terblokir tanpa perlu membukanya.",
+                style = MaterialTheme.typography.labelSmall
+            )
+            Spacer(Modifier.height(6.dp))
+            OutlinedTextField(
+                value = testKeywordInput,
+                onValueChange = { testKeywordInput = it },
+                placeholder = { Text("Ketik contoh kata/URL (mis. michat, pornhub.com)...") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            if (testKeywordInput.trim().length >= 2) {
+                val hit = BlocklistPresets.testKeywordMatch(
+                    sampleInput = testKeywordInput,
+                    urlKeywords = settings.blockedKeywords,
+                    storeKeywords = settings.blockedPlayStoreKeywords
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = if (hit != null) {
+                        "✓ AKAN DIBLOKIR di ${hit.first} (cocok: \"${hit.second}\")"
+                    } else {
+                        "✕ Tidak terblokir oleh daftar saat ini"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (hit != null) AnchorColors.Primary else AnchorColors.TextSecondary
+                )
+            }
+
+            HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = AnchorColors.Border)
+            Text("Dopamine Menu (Aktivitas Pengganti +15 XP)", style = MaterialTheme.typography.labelLarge)
+            Spacer(Modifier.height(4.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedTextField(
+                    value = newDopamineItem,
+                    onValueChange = { newDopamineItem = it },
+                    placeholder = { Text("Mis. Push-up 20×, minum teh hangat...") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(onClick = {
+                    val clean = newDopamineItem.trim()
+                    if (clean.isNotEmpty()) {
+                        onUpdateSettings { it.copy(dopamineMenu = (it.dopamineMenu + clean).distinct()) }
+                        newDopamineItem = ""
+                    }
+                }) { Icon(Icons.Default.Add, contentDescription = "Tambah", tint = AnchorColors.Primary) }
+            }
+            settings.dopamineMenu.forEach { item ->
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("• $item", style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f))
+                    if (settings.dopamineMenu.size > 1) {
+                        IconButton(
+                            onClick = { onUpdateSettings { it.copy(dopamineMenu = it.dopamineMenu - item) } },
+                            modifier = Modifier.size(24.dp)
+                        ) {
+                            Icon(Icons.Default.Delete, contentDescription = "Hapus", modifier = Modifier.size(14.dp), tint = AnchorColors.TextMuted)
+                        }
                     }
                 }
             }

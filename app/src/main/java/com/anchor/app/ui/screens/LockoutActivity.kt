@@ -31,6 +31,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -43,6 +44,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.ChatBubbleOutline
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
@@ -295,9 +297,16 @@ class LockoutActivity : ComponentActivity(), SensorEventListener {
                                         }
                                     }
                                 },
-                                onSaveLastToJournal = { lastMsg ->
+                                onSummarizeToJournal = { asMemory ->
                                     lifecycleScope.launch {
-                                        app.repository.logTrigger("Curhat Lockout (${settings!!.companionName})", lastMsg, isRelapse = false)
+                                        val s = app.lockoutManager.getSettings()
+                                        val recent = app.repository.getRecentCompanionMessages(12)
+                                        val summary = CompanionChatEngine.summarizeChat(s, recent, asMemory)
+                                        if (asMemory) {
+                                            app.repository.addMemory(summary, null)
+                                        } else {
+                                            app.repository.logTrigger("Curhat Lockout (${s.companionName})", summary, isRelapse = false)
+                                        }
                                     }
                                 },
                                 onClearHistory = {
@@ -314,6 +323,12 @@ class LockoutActivity : ComponentActivity(), SensorEventListener {
                                 autoPlayVoiceNote = settings?.autoPlayVoiceNote ?: false,
                                 isPlayingVoice = isPlayingVoice,
                                 companionName = settings?.companionName ?: "Mentor Anchor",
+                                dopamineMenu = settings?.dopamineMenu ?: AnchorSettings.DEFAULT_DOPAMINE_MENU,
+                                onCompleteDopamine = { action ->
+                                    lifecycleScope.launch {
+                                        app.repository.awardXp("Dopamine Menu: $action", 15)
+                                    }
+                                },
                                 onOpenCompanion = { showCompanionInLockout = true },
                                 onToggleVoice = {
                                     val path = settings?.voiceNotePath ?: return@LockoutScreenContent
@@ -390,6 +405,8 @@ private fun LockoutScreenContent(
     autoPlayVoiceNote: Boolean,
     isPlayingVoice: Boolean,
     companionName: String,
+    dopamineMenu: List<String>,
+    onCompleteDopamine: (String) -> Unit,
     onOpenCompanion: () -> Unit,
     onToggleVoice: () -> Unit,
     onStartAutoVoice: () -> Unit,
@@ -702,6 +719,38 @@ private fun LockoutScreenContent(
                     Icon(Icons.Default.ChatBubbleOutline, contentDescription = null, modifier = Modifier.size(16.dp), tint = AnchorColors.Primary)
                     Spacer(Modifier.width(6.dp))
                     Text("Ngobrol dengan ${companionName.ifBlank { "Mentor" }}", color = AnchorColors.Primary, fontWeight = FontWeight.SemiBold)
+                }
+                if (dopamineMenu.isNotEmpty()) {
+                    val doneItems = remember { mutableStateListOf<String>() }
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        "DOPAMINE MENU (+15 XP)",
+                        style = MaterialTheme.typography.labelSmall,
+                        letterSpacing = 0.8.sp,
+                        color = AnchorColors.TextMuted
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        dopamineMenu.forEach { action ->
+                            val isDone = action in doneItems
+                            FilterChip(
+                                selected = isDone,
+                                onClick = {
+                                    if (!isDone) {
+                                        doneItems.add(action)
+                                        onCompleteDopamine(action)
+                                    }
+                                },
+                                leadingIcon = if (isDone) {
+                                    { Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(14.dp)) }
+                                } else null,
+                                label = { Text(action, fontSize = 11.sp) }
+                            )
+                        }
+                    }
                 }
             }
 

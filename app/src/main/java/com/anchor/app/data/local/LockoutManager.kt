@@ -117,6 +117,10 @@ data class AnchorSettings(
     val companionModel: String = "",
     val companionApiKey: String = "",
     val companionShareContext: Boolean = true,
+    val dopamineMenu: List<String> = DEFAULT_DOPAMINE_MENU,
+    val whyTitle: String = "",
+    val whyTargetLabel: String = "",
+    val whyTargetDateMillis: Long? = null,
     val nightGuardEnabled: Boolean = true,
     val nightGuardStartHour: Int = 22,
     val nightGuardStartMinute: Int = 0,
@@ -203,6 +207,13 @@ data class AnchorSettings(
             "bigo", "bigo live", "litmatch", "chamet", "mango live",
             "sugarbook", "tinder", "bumble", "grindr", "onlyfans"
         )
+        val DEFAULT_DOPAMINE_MENU = listOf(
+            "Wudhu / cuci muka air dingin",
+            "Minum 1 gelas air putih",
+            "Push-up / squat 15×",
+            "Jalan keluar kamar 5 menit",
+            "Baca 2 halaman buku"
+        )
     }
 }
 
@@ -269,6 +280,10 @@ class LockoutManager(private val context: Context) {
         val COMPANION_MODEL = stringPreferencesKey("companion_model")
         val COMPANION_API_KEY = stringPreferencesKey("companion_api_key")
         val COMPANION_SHARE_CTX = booleanPreferencesKey("companion_share_context")
+        val DOPAMINE_MENU_JSON = stringPreferencesKey("dopamine_menu_json")
+        val WHY_TITLE = stringPreferencesKey("why_title")
+        val WHY_TARGET_LABEL = stringPreferencesKey("why_target_label")
+        val WHY_TARGET_DATE = longPreferencesKey("why_target_date_millis")
         val NIGHT_GUARD_ENABLED = booleanPreferencesKey("night_guard_enabled")
         val NG_START_H = intPreferencesKey("ng_start_h")
         val NG_START_M = intPreferencesKey("ng_start_m")
@@ -324,6 +339,10 @@ class LockoutManager(private val context: Context) {
             runCatching { json.decodeFromString<List<MilestoneReward>>(it) }.getOrNull()
         } ?: emptyList()
 
+        val dopamineMenu = prefs[Keys.DOPAMINE_MENU_JSON]?.let {
+            runCatching { json.decodeFromString<List<String>>(it) }.getOrNull()
+        }?.map { it.trim() }?.filter { it.isNotBlank() }?.takeIf { it.isNotEmpty() } ?: AnchorSettings.DEFAULT_DOPAMINE_MENU
+
         AnchorSettings(
             userName = prefs[Keys.USER_NAME] ?: "Kawan",
             streakStartMillis = prefs[Keys.STREAK_START] ?: System.currentTimeMillis(),
@@ -369,6 +388,10 @@ class LockoutManager(private val context: Context) {
             companionModel = prefs[Keys.COMPANION_MODEL] ?: "",
             companionApiKey = prefs[Keys.COMPANION_API_KEY] ?: "",
             companionShareContext = prefs[Keys.COMPANION_SHARE_CTX] ?: true,
+            dopamineMenu = dopamineMenu,
+            whyTitle = prefs[Keys.WHY_TITLE] ?: "",
+            whyTargetLabel = prefs[Keys.WHY_TARGET_LABEL] ?: "",
+            whyTargetDateMillis = prefs[Keys.WHY_TARGET_DATE]?.takeIf { it > 0L },
             nightGuardEnabled = prefs[Keys.NIGHT_GUARD_ENABLED] ?: true,
             nightGuardStartHour = prefs[Keys.NG_START_H] ?: 22,
             nightGuardStartMinute = prefs[Keys.NG_START_M] ?: 0,
@@ -484,6 +507,10 @@ class LockoutManager(private val context: Context) {
             prefs[Keys.COMPANION_MODEL] = settings.companionModel
             prefs[Keys.COMPANION_API_KEY] = settings.companionApiKey
             prefs[Keys.COMPANION_SHARE_CTX] = settings.companionShareContext
+            prefs[Keys.DOPAMINE_MENU_JSON] = json.encodeToString(settings.dopamineMenu.map { it.trim() }.filter { it.isNotBlank() })
+            prefs[Keys.WHY_TITLE] = settings.whyTitle
+            prefs[Keys.WHY_TARGET_LABEL] = settings.whyTargetLabel
+            prefs[Keys.WHY_TARGET_DATE] = settings.whyTargetDateMillis ?: -1L
             prefs[Keys.NIGHT_GUARD_ENABLED] = settings.nightGuardEnabled
             prefs[Keys.NG_START_H] = settings.nightGuardStartHour
             prefs[Keys.NG_START_M] = settings.nightGuardStartMinute

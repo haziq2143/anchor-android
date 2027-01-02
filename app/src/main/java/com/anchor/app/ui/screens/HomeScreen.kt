@@ -101,6 +101,7 @@ fun HomeScreen(
     onAddMemory: (String, Uri?) -> Unit,
     onAddReward: (title: String, targetType: String, targetValue: Int, note: String) -> Unit,
     onClaimReward: (String) -> Unit,
+    onUpdateWhy: (title: String, targetLabel: String, targetDateMillis: Long?) -> Unit,
     onToggleFocus: (DailyFocusEntity) -> Unit,
     onNavigateToTab: (String) -> Unit
 ) {
@@ -138,6 +139,7 @@ fun HomeScreen(
     var showBackdateDialog by remember { mutableStateOf(false) }
     var showMemoryDialog by remember { mutableStateOf(false) }
     var showAddRewardDialog by remember { mutableStateOf(false) }
+    var showWhyDialog by remember { mutableStateOf(false) }
     var claimRewardTarget by remember { mutableStateOf<MilestoneReward?>(null) }
     var randomMemory by remember { mutableStateOf<MemoryVaultEntity?>(null) }
 
@@ -679,6 +681,59 @@ fun HomeScreen(
         }
         }
 
+        // Alasan Utama Saya (Why Card) + Hitung Mundur Target Besar
+        StaggeredReveal(index = 4) {
+            val hasWhy = settings.whyTitle.isNotBlank()
+            val daysLeftToTarget = settings.whyTargetDateMillis?.let { targetMs ->
+                ((targetMs - nowMillis) / 86_400_000L).coerceAtLeast(0L)
+            }
+            AnchorCard(
+                cornerRadius = 22.dp,
+                containerColor = AnchorColors.PrimaryDim.copy(alpha = 0.55f),
+                borderColor = AnchorColors.Primary.copy(alpha = 0.25f),
+                onClick = { showWhyDialog = true }
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            "ALASAN UTAMA SAYA",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.8.sp,
+                            color = AnchorColors.Primary
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            if (hasWhy) settings.whyTitle else "Ketuk untuk tulis alasan terkuatmu memulai Anchor",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = if (hasWhy) FontWeight.SemiBold else FontWeight.Normal,
+                            color = AnchorColors.TextPrimary
+                        )
+                        if (daysLeftToTarget != null && settings.whyTargetLabel.isNotBlank()) {
+                            Spacer(Modifier.height(3.dp))
+                            Text(
+                                if (daysLeftToTarget == 0L) "Hari ini: ${settings.whyTargetLabel}!"
+                                else "H-$daysLeftToTarget menuju ${settings.whyTargetLabel}",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = AnchorColors.Warm
+                            )
+                        }
+                    }
+                    Text(
+                        if (hasWhy) "Edit" else "Atur",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = AnchorColors.Primary
+                    )
+                }
+            }
+        }
+
         // Self-Reward Target Card (shows nearest unclaimed reward or quick add!)
         StaggeredReveal(index = 4) {
             val unclaimedRewards = settings.milestoneRewards.filter { !it.isClaimed }
@@ -1011,6 +1066,51 @@ fun HomeScreen(
             onClaim = {
                 onClaimReward(reward.id)
                 claimRewardTarget = null
+            }
+        )
+    }
+
+    if (showWhyDialog) {
+        var whyInput by remember { mutableStateOf(settings.whyTitle) }
+        var targetLabelInput by remember { mutableStateOf(settings.whyTargetLabel) }
+        var targetDateMs by remember { mutableStateOf(settings.whyTargetDateMillis) }
+        AlertDialog(
+            onDismissRequest = { showWhyDialog = false },
+            containerColor = AnchorColors.Surface,
+            title = { Text("Alasan Utama Saya") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = whyInput,
+                        onValueChange = { whyInput = it },
+                        label = { Text("Kenapa kamu mau bertahan?") },
+                        placeholder = { Text("Mis. Demi ketenangan hati, keluarga & masa depan") },
+                        minLines = 2,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = targetLabelInput,
+                        onValueChange = { targetLabelInput = it },
+                        label = { Text("Target besar (opsional)") },
+                        placeholder = { Text("Mis. Ujian Akhir / Final Lomba") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    DatePickerField(
+                        label = "Tanggal Target (opsional)",
+                        dateMillis = targetDateMs,
+                        onDateSelected = { targetDateMs = it }
+                    )
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    onUpdateWhy(whyInput, targetLabelInput, targetDateMs)
+                    showWhyDialog = false
+                }) { Text("Simpan") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showWhyDialog = false }) { Text("Batal") }
             }
         )
     }

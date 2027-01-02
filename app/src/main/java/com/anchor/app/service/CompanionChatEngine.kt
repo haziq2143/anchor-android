@@ -114,6 +114,52 @@ object CompanionChatEngine {
         res.map { it.trim().take(120) }
     }
 
+    suspend fun summarizeChat(
+        settings: AnchorSettings,
+        messages: List<CompanionMessageEntity>,
+        asMemory: Boolean
+    ): String = withContext(Dispatchers.IO) {
+        val recent = messages.takeLast(12)
+        val userLines = recent.filter { it.role == "user" }.map { it.content.trim() }.filter { it.isNotBlank() }
+        val fallback = if (userLines.isEmpty()) {
+            if (asMemory) "Meluangkan waktu refleksi tenang bersama ${settings.companionName}."
+            else "Refleksi singkat saat menghadapi dorongan bersama ${settings.companionName}."
+        } else {
+            userLines.takeLast(3).joinToString(" • ").take(260)
+        }
+
+        val key = settings.companionApiKey.trim()
+        if (key.isBlank() || recent.isEmpty()) return@withContext fallback
+
+        val transcript = recent.joinToString("\n") {
+            val who = if (it.role == "user") "User" else settings.companionName
+            "$who: ${it.content}"
+        }
+        val prompt = if (asMemory) {
+            "Rangkum percakapan berikut menjadi 1-2 kalimat singkat bernuansa syukur/positif untuk disimpan di Memory Vault (tanpa awalan atau tanda kutip):\n$transcript"
+        } else {
+            "Rangkum pemicu, perasaan utama, dan langkah baik berikutnya dari percakapan berikut menjadi 1-2 kalimat singkat untuk Trigger Journal (tanpa awalan atau tanda kutip):\n$transcript"
+        }
+        val system = "Kamu asisten perangkum jurnal berbahasa Indonesia. Balas hanya ringkasannya (maksimal 2 kalimat)."
+        val res = when (settings.companionProvider) {
+            CompanionProvider.GROQ -> callGroqApi(
+                apiKey = key,
+                model = settings.companionModel.trim().ifBlank { DEFAULT_GROQ_MODEL },
+                systemPrompt = system,
+                history = emptyList(),
+                userMessage = prompt
+            )
+            else -> callGeminiApi(
+                apiKey = key,
+                model = settings.companionModel.trim().ifBlank { DEFAULT_GEMINI_MODEL },
+                systemPrompt = system,
+                history = emptyList(),
+                userMessage = prompt
+            )
+        }
+        res.getOrNull()?.trim()?.takeIf { it.isNotBlank() }?.take(320) ?: fallback
+    }
+
     private fun buildSystemPrompt(
         settings: AnchorSettings,
         cleanDays: Long,

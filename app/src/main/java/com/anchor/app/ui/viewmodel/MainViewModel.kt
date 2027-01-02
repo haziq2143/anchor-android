@@ -129,6 +129,35 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _statusMessage.value = "Hebat! Gelombang urge terlewati (+30 XP)"
     }
 
+    fun completeDopamineAction(actionLabel: String) = viewModelScope.launch {
+        repo.awardXp("Dopamine Menu: $actionLabel", 15)
+        _statusMessage.value = "Keren! \"$actionLabel\" selesai (+15 XP)"
+    }
+
+    fun updateWhyCard(title: String, targetLabel: String, targetDateMillis: Long?) = viewModelScope.launch {
+        lockoutManager.updateSettings {
+            it.copy(
+                whyTitle = title.trim(),
+                whyTargetLabel = targetLabel.trim(),
+                whyTargetDateMillis = targetDateMillis
+            )
+        }
+        _statusMessage.value = "Alasan Utama tersimpan!"
+    }
+
+    fun summarizeChatToJournal(asMemory: Boolean) = viewModelScope.launch {
+        val s = lockoutManager.getSettings()
+        val recent = repo.getRecentCompanionMessages(12)
+        val summary = CompanionChatEngine.summarizeChat(s, recent, asMemory)
+        if (asMemory) {
+            repo.addMemory(summary, null)
+            _statusMessage.value = "Ringkasan chat tersimpan ke Memory Vault (+15 XP)"
+        } else {
+            repo.logTrigger("Curhat ${s.companionName}", summary, isRelapse = false)
+            _statusMessage.value = "Ringkasan chat tersimpan ke Trigger Journal (+20 XP)"
+        }
+    }
+
     fun addMilestoneReward(title: String, targetType: String, targetValue: Int, note: String) = viewModelScope.launch {
         val cleanTitle = title.trim()
         if (cleanTitle.isEmpty() || targetValue <= 0) return@launch

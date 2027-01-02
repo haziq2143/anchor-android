@@ -209,6 +209,34 @@ fun InsightsScreen(
                     }
                 }
             }
+            val weekCutoff = remember { System.currentTimeMillis() - 7L * 86_400_000L }
+            val savedWeek = triggerJournal.count { !it.isRelapse && it.timestamp >= weekCutoff }
+            val savedTotal = urgesDefeated
+            Spacer(Modifier.height(8.dp))
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = AnchorColors.SkyDim,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "Diselamatkan Anchor / Urge Dicegah",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = AnchorColors.Sky,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        "${savedWeek}× minggu ini · ${savedTotal}× total",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = AnchorColors.TextPrimary,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
             Spacer(Modifier.height(10.dp))
             OutlinedButton(
                 onClick = {

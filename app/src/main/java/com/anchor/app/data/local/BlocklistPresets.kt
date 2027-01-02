@@ -91,4 +91,26 @@ object BlocklistPresets {
         val stores = payload.store.map { it.trim().lowercase() }.filter { it.isNotBlank() }.distinct()
         urls to stores
     }
+
+    /**
+     * Dry-run keyword matcher using the exact same word-boundary / substring rules
+     * as AnchorAccessibilityService so users can test keywords safely without opening blocked sites.
+     */
+    fun testKeywordMatch(
+        sampleInput: String,
+        urlKeywords: List<String>,
+        storeKeywords: List<String>
+    ): Pair<String, String>? {
+        val text = sampleInput.trim().lowercase()
+        if (text.length < 2) return null
+        fun findHit(list: List<String>): String? = list.firstOrNull { raw ->
+            val kw = raw.trim().lowercase()
+            if (kw.length < 2) false
+            else if (kw.contains(".") || kw.length >= 5) text.contains(kw)
+            else Regex("(?<![a-z0-9])${Regex.escape(kw)}(?![a-z0-9])").containsMatchIn(text)
+        }
+        findHit(storeKeywords)?.let { return "Play Store / App Store" to it }
+        findHit(urlKeywords)?.let { return "Browser / URL" to it }
+        return null
+    }
 }

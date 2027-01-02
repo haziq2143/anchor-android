@@ -155,6 +155,7 @@ fun AnchorNavGraph(viewModel: MainViewModel, initialRoute: String? = null) {
                         onAddMemory = { content, uri -> viewModel.addMemory(content, uri) },
                         onAddReward = { t, type, v, n -> viewModel.addMilestoneReward(t, type, v, n) },
                         onClaimReward = { id -> viewModel.claimMilestoneReward(id) },
+                        onUpdateWhy = { title, label, dateMs -> viewModel.updateWhyCard(title, label, dateMs) },
                         onToggleFocus = { viewModel.toggleDailyFocus(it) },
                         onNavigateToTab = navigateTab
                     )
@@ -245,6 +246,8 @@ fun AnchorNavGraph(viewModel: MainViewModel, initialRoute: String? = null) {
                 }
                 composable("urge") {
                     UrgeSurfingScreen(
+                        dopamineMenu = settings.dopamineMenu,
+                        onCompleteDopamine = { action -> viewModel.completeDopamineAction(action) },
                         onClose = { navController.popBackStack() },
                         onCompleted = { viewModel.logUrgeSurfComplete() }
                     )
@@ -261,8 +264,8 @@ fun AnchorNavGraph(viewModel: MainViewModel, initialRoute: String? = null) {
                             navigateTab("settings")
                         },
                         onSendMessage = { msg -> viewModel.sendCompanionMessage(msg, contextTag = "Home") },
-                        onSaveLastToJournal = { lastMsg ->
-                            viewModel.logTrigger("Curhat ${settings.companionName}", lastMsg, isRelapse = false)
+                        onSummarizeToJournal = { asMemory ->
+                            viewModel.summarizeChatToJournal(asMemory)
                         },
                         onClearHistory = { viewModel.clearCompanionHistory() }
                     )

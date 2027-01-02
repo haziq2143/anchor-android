@@ -8,11 +8,14 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
@@ -39,6 +42,8 @@ import kotlin.math.sin
 
 @Composable
 fun UrgeSurfingScreen(
+    dopamineMenu: List<String> = emptyList(),
+    onCompleteDopamine: (String) -> Unit = {},
     onClose: () -> Unit,
     onCompleted: () -> Unit
 ) {
@@ -46,6 +51,7 @@ fun UrgeSurfingScreen(
     var remainingSec by remember { mutableIntStateOf(totalSeconds) }
     var isRunning by remember { mutableStateOf(true) }
     var finished by remember { mutableStateOf(false) }
+    val doneActions = remember { mutableStateListOf<String>() }
 
     LaunchedEffect(isRunning, finished) {
         while (isRunning && !finished && remainingSec > 0) {
@@ -221,6 +227,38 @@ fun UrgeSurfingScreen(
                         color = AnchorColors.Primary,
                         trackColor = AnchorColors.SurfaceElevated
                     )
+                }
+            }
+
+            // Dopamine Menu quick healthy swaps
+            if (dopamineMenu.isNotEmpty()) {
+                Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        "Dopamine Menu (Aktivitas Pengganti • +15 XP)",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = AnchorColors.TextSecondary
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        dopamineMenu.forEach { action ->
+                            val isDone = action in doneActions
+                            FilterChip(
+                                selected = isDone,
+                                onClick = {
+                                    if (!isDone) {
+                                        doneActions.add(action)
+                                        onCompleteDopamine(action)
+                                    }
+                                },
+                                leadingIcon = if (isDone) {
+                                    { Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(15.dp)) }
+                                } else null,
+                                label = { Text(action, fontSize = 11.sp) }
+                            )
+                        }
+                    }
                 }
             }
 

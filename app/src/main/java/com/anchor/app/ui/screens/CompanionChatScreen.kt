@@ -1,5 +1,10 @@
 package com.anchor.app.ui.screens
 
+import android.app.Activity
+import android.content.Intent
+import android.speech.RecognizerIntent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -16,6 +21,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -84,12 +90,28 @@ fun CompanionChatScreen(
     onClose: () -> Unit,
     onOpenSettings: (() -> Unit)? = null,
     onSendMessage: (String) -> Unit,
-    onSaveLastToJournal: ((String) -> Unit)? = null,
+    onSummarizeToJournal: ((asMemory: Boolean) -> Unit)? = null,
     onClearHistory: () -> Unit
 ) {
     var draft by remember { mutableStateOf("") }
     var showClearConfirm by remember { mutableStateOf(false) }
+    var showSummarizeDialog by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
+
+    val voiceLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val spoken = result.data
+                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                ?.firstOrNull()
+                ?.trim()
+                .orEmpty()
+            if (spoken.isNotEmpty()) {
+                draft = if (draft.isBlank()) spoken else "$draft $spoken"
+            }
+        }
+    }
 
     val hasApiKey = settings.companionApiKey.isNotBlank()
     val modeBadge = if (hasApiKey) {
@@ -168,9 +190,9 @@ fun CompanionChatScreen(
                         }
                     }
                 }
-                if (onSaveLastToJournal != null && !lastUserMsg.isNullOrBlank()) {
-                    IconButton(onClick = { onSaveLastToJournal(lastUserMsg) }, modifier = Modifier.size(36.dp)) {
-                        Icon(Icons.Default.BookmarkAdd, contentDescription = "Simpan ke Trigger Journal", tint = AnchorColors.Warm)
+                if (onSummarizeToJournal != null && !lastUserMsg.isNullOrBlank()) {
+                    IconButton(onClick = { showSummarizeDialog = true }, modifier = Modifier.size(36.dp)) {
+                        Icon(Icons.Default.BookmarkAdd, contentDescription = "Rangkum ke Jurnal / Memory Vault", tint = AnchorColors.Warm)
                     }
                 }
                 if (messages.isNotEmpty()) {
@@ -344,6 +366,22 @@ fun CompanionChatScreen(
                     shape = RoundedCornerShape(22.dp),
                     modifier = Modifier.weight(1f)
                 )
+                IconButton(
+                    onClick = {
+                        runCatching {
+                            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "id-ID")
+                                putExtra(RecognizerIntent.EXTRA_PROMPT, "Ceritakan apa yang kamu rasakan...")
+                            }
+                            voiceLauncher.launch(intent)
+                        }
+                    },
+                    enabled = !isSending,
+                    modifier = Modifier.size(40.dp)
+                ) {
+                    Icon(Icons.Default.Mic, contentDescription = "Input suara", tint = AnchorColors.Primary)
+                }
                 FilledIconButton(
                     onClick = {
                         val clean = draft.trim()
@@ -375,6 +413,38 @@ fun CompanionChatScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showClearConfirm = false }) { Text("Batal") }
+            }
+        )
+    }
+
+    if (showSummarizeDialog && onSummarizeToJournal != null) {
+        AlertDialog(
+            onDismissRequest = { showSummarizeDialog = false },
+            containerColor = AnchorColors.Surface,
+            title = { Text("Rangkum Obrolan") },
+            text = {
+                Text(
+                    "Simpan ringkasan percakapan ini ke mana? (Kalau API Key aktif, dirangkum otomatis oleh AI; kalau offline, dirangkum lokal.)",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
+            confirmButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    TextButton(onClick = {
+                        onSummarizeToJournal(true)
+                        showSummarizeDialog = false
+                    }) { Text("Memory Vault", color = AnchorColors.Warm) }
+                    Button(
+                        onClick = {
+                            onSummarizeToJournal(false)
+                            showSummarizeDialog = false
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = AnchorColors.Primary)
+                    ) { Text("Trigger Journal") }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSummarizeDialog = false }) { Text("Batal") }
             }
         )
     }

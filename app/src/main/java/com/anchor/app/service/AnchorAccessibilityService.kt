@@ -597,9 +597,9 @@ class AnchorAccessibilityService : AccessibilityService(), SensorEventListener {
                     return
                 }
 
-                // 2) Detect a real app-listing, search-results, or active-download screen via exact/prefix
-                // action button labels ("Install", "Install MiChat", "Instal", "Batal", "Cancel") OR listing metadata.
-                // Empty search-history dropdowns do NOT have these action labels or listing metadata.
+                // 2) Detect a real app-listing, search-results, or active-download screen WITHOUT falsely
+                // locking on the Play Store Home / Browse feed (ads & recommended carousels often show
+                // "Install", "TikTok", "Litmatch", "Slot", etc. right when opening Play Store!).
                 // Throttle pure content-change full-tree scans to every 220ms so Play Store doesn't choke the binder;
                 // taps (TYPE_VIEW_CLICKED) and typing (TYPE_VIEW_TEXT_CHANGED) stay 0ms instant above!
                 if (event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED &&
@@ -609,24 +609,49 @@ class AnchorAccessibilityService : AccessibilityService(), SensorEventListener {
                 }
                 lastStoreContentScanMillis = now
 
-                val actionKeywords = listOf(
-                    "install", "instal", "download", "unduh",
-                    "cancel", "batal", "batalkan", "uninstall", "uninstal",
-                    "pending", "menunggu"
-                )
-                val hasStoreAction = hasMatchingActionNode(storeRoot, actionKeywords, maxDepth = 20)
                 val visibleText = collectVisibleText(storeRoot, depth = 0, maxDepth = 20, maxChars = 10000).lowercase()
+
+                // Strong app-detail / listing page markers (excluded: generic "reviews"/"ulasan"/"star rating"
+                // which can appear on Home feed cards & sponsored ads)
                 val hasListingMeta = visibleText.contains("about this app") ||
                     visibleText.contains("tentang aplikasi ini") ||
                     visibleText.contains("ratings and reviews") ||
                     visibleText.contains("rating dan ulasan") ||
                     visibleText.contains("data safety") ||
-                    visibleText.contains("keamanan data") ||
-                    visibleText.contains("star rating") ||
-                    visibleText.contains("reviews") ||
-                    visibleText.contains("ulasan")
+                    visibleText.contains("keamanan data")
 
-                if (hasStoreAction || hasListingMeta) {
+                val activeDownloadKeywords = listOf(
+                    "cancel", "batal", "batalkan", "pending", "menunggu",
+                    "downloading", "mengunduh", "installing", "menginstal"
+                )
+                val hasActiveDownload = hasMatchingActionNode(storeRoot, activeDownloadKeywords, maxDepth = 20) ||
+                    visibleText.contains("pending...") || visibleText.contains("menunggu...")
+
+                val isStoreHomeOrBrowseFeed = visibleText.contains("for you") ||
+                    visibleText.contains("untuk anda") ||
+                    visibleText.contains("top charts") ||
+                    visibleText.contains("tangga teratas") ||
+                    visibleText.contains("editors' choice") ||
+                    visibleText.contains("pilihan editor") ||
+                    visibleText.contains("top free") ||
+                    visibleText.contains("gratis teratas") ||
+                    visibleText.contains("recommended for you") ||
+                    visibleText.contains("disarankan untuk anda")
+
+                // Only skip passive Home feed scan when NOT on an app listing and NOT actively downloading.
+                // Taps (step 0) and search typing (step 1) still block at 0ms even from the Home screen!
+                if (isStoreHomeOrBrowseFeed && !hasListingMeta && !hasActiveDownload) {
+                    return
+                }
+
+                val actionKeywords = listOf(
+                    "install", "instal", "download", "unduh",
+                    "cancel", "batal", "batalkan", "uninstall", "uninstal",
+                    "pending", "menunggu"
+                )
+                val hasStoreAction = hasActiveDownload || hasMatchingActionNode(storeRoot, actionKeywords, maxDepth = 20)
+
+                if (hasActiveDownload || hasListingMeta || (hasStoreAction && editableText.isNotBlank())) {
                     val matchedPage = matchKeywordList(visibleText, allBlockedTerms)
                     if (matchedPage != null) {
                         triggerAutoBlock(

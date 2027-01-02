@@ -1121,8 +1121,35 @@ fun SettingsScreen(
                 ) { Text("Restart Guard", fontSize = 12.sp) }
             }
             Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = {
+                        runCatching {
+                            context.startActivity(
+                                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
+                            )
+                        }
+                    },
+                    modifier = Modifier.weight(1f)
+                ) { Text("Info Aplikasi", fontSize = 12.sp) }
+                OutlinedButton(
+                    onClick = {
+                        runCatching { context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+                    },
+                    modifier = Modifier.weight(1f)
+                ) { Text("Setelan Baterai", fontSize = 12.sp) }
+            }
+            Spacer(Modifier.height(6.dp))
+            SwitchRow("Mode Anti-Kill (Keep-Alive Senyap)", settings.guardKeepAliveEnabled) { enabled ->
+                onUpdateSettings { it.copy(guardKeepAliveEnabled = enabled) }
+                if (enabled) {
+                    com.anchor.app.service.GuardKeepAliveService.start(context)
+                } else {
+                    com.anchor.app.service.GuardKeepAliveService.stop(context)
+                }
+            }
             Text(
-                "Tip awet 24 jam (Infinix/Xiaomi/Oppo/Vivo): kunci (gembok) Anchor di Recent Apps & aktifkan Auto-Start / Unrestricted Battery.",
+                "Menahan prioritas proses Anchor dengan notifikasi senyap (0% CPU) agar lebih tahan dari battery-killer. Tetap gembok Anchor di Recent Apps & matikan pembatasan baterai.",
                 style = MaterialTheme.typography.labelSmall
             )
         }

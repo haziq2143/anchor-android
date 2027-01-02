@@ -98,6 +98,7 @@ data class AnchorSettings(
     val blockedKeywords: List<String> = DEFAULT_BLOCKED_KEYWORDS,
     val blockedPlayStoreKeywords: List<String> = DEFAULT_PLAY_STORE_KEYWORDS,
     val alwaysProtectAppInfo: Boolean = true,
+    val guardKeepAliveEnabled: Boolean = true,
     val dzikirCooldownEnabled: Boolean = true,
     val dzikirSoundEnabled: Boolean = true,
     val blockIncognito: Boolean = true,
@@ -261,6 +262,7 @@ class LockoutManager(private val context: Context) {
         val BLOCKED_KEYWORDS_JSON = stringPreferencesKey("blocked_keywords_json")
         val BLOCKED_PLAYSTORE_JSON = stringPreferencesKey("blocked_playstore_keywords_json")
         val ALWAYS_PROTECT_APP_INFO = booleanPreferencesKey("always_protect_app_info")
+        val GUARD_KEEP_ALIVE = booleanPreferencesKey("guard_keep_alive_enabled")
         val DZIKIR_COOLDOWN = booleanPreferencesKey("dzikir_cooldown_enabled")
         val DZIKIR_SOUND = booleanPreferencesKey("dzikir_sound_enabled")
         val BLOCK_INCOGNITO = booleanPreferencesKey("block_incognito")
@@ -369,6 +371,7 @@ class LockoutManager(private val context: Context) {
             blockedKeywords = keywords,
             blockedPlayStoreKeywords = playStoreKeywords,
             alwaysProtectAppInfo = prefs[Keys.ALWAYS_PROTECT_APP_INFO] ?: true,
+            guardKeepAliveEnabled = prefs[Keys.GUARD_KEEP_ALIVE] ?: true,
             dzikirCooldownEnabled = prefs[Keys.DZIKIR_COOLDOWN] ?: true,
             dzikirSoundEnabled = prefs[Keys.DZIKIR_SOUND] ?: true,
             blockIncognito = prefs[Keys.BLOCK_INCOGNITO] ?: true,
@@ -487,6 +490,7 @@ class LockoutManager(private val context: Context) {
             prefs[Keys.BLOCKED_KEYWORDS_JSON] = json.encodeToString(settings.blockedKeywords.map { it.trim().lowercase() }.filter { it.isNotBlank() }.distinct())
             prefs[Keys.BLOCKED_PLAYSTORE_JSON] = json.encodeToString(settings.blockedPlayStoreKeywords.map { it.trim().lowercase() }.filter { it.isNotBlank() }.distinct())
             prefs[Keys.ALWAYS_PROTECT_APP_INFO] = settings.alwaysProtectAppInfo
+            prefs[Keys.GUARD_KEEP_ALIVE] = settings.guardKeepAliveEnabled
             prefs[Keys.DZIKIR_COOLDOWN] = settings.dzikirCooldownEnabled
             prefs[Keys.DZIKIR_SOUND] = settings.dzikirSoundEnabled
             prefs[Keys.BLOCK_INCOGNITO] = settings.blockIncognito

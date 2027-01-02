@@ -17,7 +17,9 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.anchor.app.service.AnchorAccessibilityService
+import com.anchor.app.service.GuardKeepAliveService
 import com.anchor.app.service.PanicShakeService
+import com.anchor.app.service.UsageStatsHelper
 import com.anchor.app.ui.navigation.AnchorNavGraph
 import com.anchor.app.ui.screens.AppLockScreen
 import com.anchor.app.ui.screens.LockoutActivity
@@ -62,13 +64,18 @@ class MainActivity : FragmentActivity() {
                     onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
                 }
 
-                // Sync PanicShakeService as fallback when Accessibility isn't running
-                LaunchedEffect(settings?.panicShakeEnabled) {
+                // Sync PanicShakeService (fallback when Accessibility off) and Keep-Alive service
+                LaunchedEffect(settings?.panicShakeEnabled, settings?.guardKeepAliveEnabled) {
                     val s = settings ?: return@LaunchedEffect
                     if (s.panicShakeEnabled && !AnchorAccessibilityService.isRunning) {
                         PanicShakeService.start(this@MainActivity)
                     } else if (!s.panicShakeEnabled || AnchorAccessibilityService.isRunning) {
                         PanicShakeService.stop(this@MainActivity)
+                    }
+                    if (s.guardKeepAliveEnabled && UsageStatsHelper.isAccessibilityEnabled(this@MainActivity)) {
+                        GuardKeepAliveService.start(this@MainActivity)
+                    } else {
+                        GuardKeepAliveService.stop(this@MainActivity)
                     }
                 }
 

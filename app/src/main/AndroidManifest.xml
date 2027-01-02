@@ -108,6 +108,15 @@
                 android:value="screen_dim_monochrome_focus_overlay" />
         </service>
 
+        <service
+            android:name=".service.GuardKeepAliveService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="keep_accessibility_guard_alive" />
+        </service>
+
         <receiver
             android:name=".service.AnchorDeviceAdminReceiver"
             android:description="@string/device_admin_description"

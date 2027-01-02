@@ -65,7 +65,17 @@ class AnchorApplication : Application() {
             ).apply {
                 description = "Peringatan mendesak saat SOS aktif atau deadline penting mendekat."
             }
-            nm.createNotificationChannels(listOf(guardian, reminders, alerts))
+            val keepAlive = NotificationChannel(
+                CHANNEL_KEEPALIVE,
+                "Anchor Guard Anti-Kill (Senyap)",
+                NotificationManager.IMPORTANCE_MIN
+            ).apply {
+                description = "Notifikasi senyap tanpa suara agar layanan penjaga tidak mudah dimatikan HP."
+                setShowBadge(false)
+                enableLights(false)
+                enableVibration(false)
+            }
+            nm.createNotificationChannels(listOf(guardian, reminders, alerts, keepAlive))
         }
     }
 
@@ -73,5 +83,6 @@ class AnchorApplication : Application() {
         const val CHANNEL_GUARDIAN = "anchor_guardian"
         const val CHANNEL_REMINDERS = "anchor_reminders"
         const val CHANNEL_ALERTS = "anchor_alerts"
+        const val CHANNEL_KEEPALIVE = "anchor_keepalive"
     }
 }

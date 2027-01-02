@@ -225,9 +225,19 @@ class AnchorAccessibilityService : AccessibilityService(), SensorEventListener {
                 runCatching {
                     cachedSettings = app.lockoutManager.getSettings()
                     updateShakeSensor(cachedSettings.panicShakeEnabled)
+                    if (cachedSettings.guardKeepAliveEnabled) {
+                        GuardKeepAliveService.start(this@AnchorAccessibilityService)
+                    } else {
+                        GuardKeepAliveService.stop(this@AnchorAccessibilityService)
+                    }
                     app.lockoutManager.settingsFlow.collect { s ->
                         cachedSettings = s
                         updateShakeSensor(s.panicShakeEnabled)
+                        if (s.guardKeepAliveEnabled) {
+                            GuardKeepAliveService.start(this@AnchorAccessibilityService)
+                        } else {
+                            GuardKeepAliveService.stop(this@AnchorAccessibilityService)
+                        }
                         if (s.isSosLocked()) {
                             refreshImePackages()
                             ensureSosWatchdogRunning()
@@ -245,6 +255,9 @@ class AnchorAccessibilityService : AccessibilityService(), SensorEventListener {
     override fun onUnbind(intent: Intent?): Boolean {
         isRunning = false
         if (instanceRef?.get() === this) instanceRef = null
+        if (!UsageStatsHelper.isAccessibilityEnabled(this)) {
+            GuardKeepAliveService.stop(this)
+        }
         notifyGuardDisconnectedIfNeeded()
         return super.onUnbind(intent)
     }
